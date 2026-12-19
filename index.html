@@ -230,6 +230,22 @@
   @media (prefers-reduced-motion: reduce) {
     #stageBanner { transition: none; }
   }
+  #hudMeta2 { display:flex; flex-wrap:wrap; gap:2px 8px; margin-top:3px; font-size:10.5px; font-weight:900; color:#5c3a20; white-space:nowrap; }
+  #hudMeta2 .warn { color:#b3261a; }
+  #hudMeta2 .hot { color:#c94f1e; }
+  .heat-track { position:absolute; left:10px; right:10px; bottom:7px; height:7px; border-radius:999px; overflow:hidden; background:rgba(35,22,14,.45); border:1px solid rgba(255,248,234,.75); z-index:2; }
+  #heatFill { height:100%; width:0%; background:linear-gradient(90deg,#f7d154,#f28c28,#e03a2e); transition:width .08s linear; }
+  #fireBtn.overheated { filter:grayscale(.45) brightness(.82); animation:heat-pulse .45s ease-in-out infinite alternate; }
+  @keyframes heat-pulse { from { box-shadow:0 9px 22px rgba(70,35,10,.38),0 0 0 2px rgba(224,58,46,.35);} to { box-shadow:0 9px 22px rgba(70,35,10,.38),0 0 0 6px rgba(224,58,46,.75);} }
+  @media (prefers-reduced-motion: reduce) { #fireBtn.overheated { animation:none; } }
+  .card-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:4px 0 6px; }
+  .upgrade-card { display:flex; flex-direction:column; align-items:center; gap:5px; min-height:168px; padding:16px 12px 13px; border-radius:18px; text-align:center; cursor:pointer; font:inherit; color:#5c3a20; background:linear-gradient(165deg,rgba(255,246,224,.98),rgba(255,230,180,.95)); border:2px solid rgba(168,110,8,.55); box-shadow:0 8px 20px rgba(120,80,10,.22); }
+  .upgrade-card:hover,.upgrade-card:focus-visible { border-color:#d9930d; transform:translateY(-2px); outline:3px solid rgba(255,217,138,.8); }
+  .upgrade-card .card-icon { font-size:30px; line-height:1; color:#a86e08; }
+  .upgrade-card b { font-size:17px; line-height:1.15; color:#4a2e18; }
+  .upgrade-card span { font-size:12.5px; font-weight:700; line-height:1.4; color:#6b4a2f; }
+  .upgrade-card .card-level { margin-top:auto; font-size:10.5px; font-weight:950; letter-spacing:.08em; color:#a06a34; }
+  @media (max-width:640px) { .card-grid { grid-template-columns:1fr; gap:8px; } .upgrade-card { min-height:0; padding:11px 12px; } .upgrade-card .card-icon{font-size:23px;} #hudMeta2{font-size:10px;gap:5px;} }
   #error {
     position: fixed; inset: auto 16px 90px 16px; z-index: 20; display: none;
     background: #fff3f0; color: #8a2a1a; border: 1px solid #e0a090; border-radius: 12px; padding: 12px 16px; font-size: 14px;
@@ -295,6 +311,7 @@
     <span title="Coins"><span class="coin-dot" aria-hidden="true"></span> <b id="coinText">0</b></span>
     <span title="Distance to the finish gate">Gate <b id="gateText">—</b></span>
   </div>
+  <div id="hudMeta2"><span id="streakText" title="Kill streak multiplier">&#9733; x1.0</span><span id="pursuerText" title="Seasonal pursuer distance">Flood —</span><span id="legText" title="Castle leg condition">Legs 100%</span></div>
   <div id="stageProgress" aria-hidden="true"><div id="stageProgressFill"></div></div>
   <button type="button" id="upgradeBtn" aria-label="Open the weapon workshop to spend coins on machine guns, gatling guns, rocket launchers, guided rockets, and armor">&#9650; UPGRADES</button>
   <div id="status" class="visually-hidden">Stage 1, Spring</div>
@@ -313,7 +330,7 @@
 </div>
 <div class="weapons">
   <button type="button" id="fireBtn" aria-label="Fire turret gun, 20 damage per shot">
-    <span class="wname" id="gunNameText">FIRE</span><span class="wdmg" id="gunDmgText">Gun · 20 dmg</span><span class="wready" id="fireReady">READY</span>
+    <span class="wname" id="gunNameText">FIRE</span><span class="wdmg" id="gunDmgText">Gun · 20 dmg</span><span class="wready" id="fireReady">READY</span><span class="heat-track" aria-hidden="true"><span id="heatFill" style="display:block"></span></span>
   </button>
   <button type="button" id="rocketBtn" aria-label="Fire rocket launcher, 120 splash damage">
     <span class="wname" id="rocketNameText">ROCKET</span><span class="wdmg" id="rocketDmgText">120 dmg · splash</span><span class="wready" id="rocketReady">READY</span>
@@ -385,6 +402,14 @@
     </div>
   </div>
 </div>
+<div id="cardChoice" class="overlay wide" role="dialog" aria-modal="true" aria-labelledby="cardChoiceTitle">
+  <div class="card">
+    <div class="kicker" id="cardChoiceKicker">BOSS DEFEATED</div>
+    <h2 id="cardChoiceTitle">Choose an upgrade</h2>
+    <p>Pick 1 of 3. It stays with the castle for the rest of the campaign.</p>
+    <div class="card-grid" id="cardGrid"></div>
+  </div>
+</div>
 <div id="gameOver" class="overlay" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
   <div class="card">
     <div class="kicker" id="gameOverKicker">STAGE 1 · SPRING</div>
@@ -400,7 +425,7 @@
   <div class="card">
     <div class="kicker">SAVED PROGRESS</div>
     <h2 id="resetSaveTitle">Reset your save?</h2>
-    <p>This clears your coins, weapons, armor, boss tech and stage progress on this device, and starts again at Stage 1. Your sound setting is kept.</p>
+    <p>This clears your coins, weapons, armor, boss tech, upgrade cards, leg condition and stage progress on this device, and starts again at Stage 1. Your sound setting is kept.</p>
     <div class="btnrow">
       <button type="button" class="secondary" id="cancelResetBtn">Keep playing</button>
       <button type="button" id="confirmResetBtn">Reset save</button>
@@ -530,7 +555,7 @@
       if (ctx.state === 'suspended') ctx.resume();
       vol = vol == null ? 1 : vol;
       var now = performance.now();
-      var minGap = name === 'gun' ? 60 : name === 'machineGun' ? 42 : name === 'gatling' ? 34 : name === 'hit' ? 80 : name === 'enemyShot' ? 130 : name === 'enemyCharge' ? 220 : name === 'coin' ? 45 : name === 'step' ? 130 : 0;
+      var minGap = name === 'gun' ? 60 : name === 'machineGun' ? 42 : name === 'gatling' ? 34 : name === 'hit' ? 80 : name === 'enemyShot' ? 130 : name === 'enemyCharge' ? 220 : name === 'coin' ? 45 : name === 'step' ? 130 : name === 'sapperBeep' ? 90 : name === 'heatWarn' ? 420 : name === 'shieldHit' ? 110 : name === 'pursuerWarn' ? 900 : 0;
       if (minGap && lastPlay[name] && now - lastPlay[name] < minGap) return;
       lastPlay[name] = now;
       var vary = 0.95 + Math.random() * 0.1; // no two shots sound identical
@@ -704,6 +729,43 @@
           });
           tone(49, 1.2, 'sine', 0.4 * vol, 30, 0.85);
           noise(0.9, 0.1 * vol, 'lowpass', 420, 90, 0.2);
+          break;
+        case 'sapperBeep':
+          tone(1180 * (0.9 + Math.min(1, pitch || 0) * 0.55), 0.07, 'square', 0.13 * vol, null, 0, Math.random() * 0.5 - 0.25);
+          break;
+        case 'mortarLaunch':
+          noise(0.28, 0.4 * vol, 'lowpass', 650, 160);
+          tone(92, 0.3, 'sine', 0.45 * vol, 48);
+          tone(720 * vary, 0.55, 'sine', 0.06 * vol, 1450, 0.05);
+          break;
+        case 'shieldHit':
+          tone(1560 * vary, 0.16, 'sine', 0.13 * vol, 980);
+          tone(2340 * vary, 0.11, 'triangle', 0.08 * vol, 1560);
+          break;
+        case 'generatorDown':
+          tone(880, 0.5, 'sawtooth', 0.14 * vol, 110);
+          noise(0.55, 0.5 * vol, 'bandpass', 2400, 300, 0, 0, 2);
+          sparkle(1047, 5, 0.11 * vol, 0.18, 0.06);
+          break;
+        case 'heatWarn':
+          tone(1320, 0.09, 'square', 0.1 * vol);
+          tone(1320, 0.09, 'square', 0.1 * vol, null, 0.14);
+          break;
+        case 'overheat':
+          noise(0.75, 0.34 * vol, 'highpass', 2600, 5200);
+          tone(220, 0.5, 'sawtooth', 0.14 * vol, 82);
+          break;
+        case 'pursuerWarn':
+          tone(262, 0.22, 'triangle', 0.16 * vol, 233);
+          noise(0.35, 0.14 * vol, 'lowpass', 520, 180);
+          break;
+        case 'cardPick':
+          [659, 880, 1175].forEach(function (f, i) { tone(f, 0.36, 'triangle', 0.22 * vol, null, i * 0.09); });
+          sparkle(1319, 5, 0.1 * vol, 0.25, 0.06);
+          break;
+        case 'legHit':
+          tone(148 * vary, 0.3, 'square', 0.22 * vol, 66);
+          noise(0.24, 0.36 * vol, 'bandpass', 620, 180, 0, 0, 1.6);
           break;
         case 'stageStart':
           tone(392, 0.24, 'triangle', 0.24 * vol);
@@ -1437,15 +1499,15 @@
   // ---------- stages: each season is its own level with a finish gate ----------
   var STAGE_DEFS = [
     { name: 'Spring', start: 0.025, finish: 0.196, gate: 0xe86a8a, accent: 0x3f9e4d,
-      objective: 'Blossom checkposts guard the spring road — the Spring Boss waits at the gate.' },
+      objective: 'Sappers rush your legs and the flood rises behind you. Shoot the boss shield generators first!' },
     { name: 'Summer', start: 0.205, finish: 0.396, gate: 0x2e7d46, accent: 0xf7d154,
-      objective: 'Armed checkposts and burst fire ahead. The Machine Gun is now in the workshop.' },
+      objective: 'Mortars paint red circles — move! Repair drones heal enemies, wildfire chases you.' },
     { name: 'Autumn', start: 0.405, finish: 0.596, gate: 0xe0641f, accent: 0xa83e1f,
-      objective: 'A guard tower protects the Autumn Boss. Gatling Gun and Double Rockets unlock here.' },
+      objective: 'Shielded checkposts shrug off fire until their side generator falls. Leaf storm behind!' },
     { name: 'Desert', start: 0.605, finish: 0.796, gate: 0xc9973f, accent: 0x2a9d8f,
-      objective: 'Heavy fire from every post. Guided Rockets unlock here — unguided shots can miss.' },
+      objective: 'Sandstorm at your back, sappers, mortars and drones combined. Guided Rockets unlock here.' },
     { name: 'Winter', start: 0.805, finish: 0.994, gate: 0xc93a32, accent: 0xd9a441,
-      objective: 'The hardest road of all: volleys, bursts and the mighty Winter Boss Fortress.' }
+      objective: 'Blizzard behind you and every enemy type ahead. The Winter Boss enrages with sapper waves.' }
   ];
   // ---------- enemy placements (built later, reserved now) ----------
   // Difficulty climbs every stage: tougher hulls, harder and faster return
@@ -1494,7 +1556,59 @@
     { kind: 'checkpost', zone: 4, t: 0.935, side: 0, hp: 430, name: 'Glacier Checkpost', armed: true, shotDmg: 14, shotEvery: [1.75, 2.25] },
     { kind: 'tower', zone: 4, t: 0.962, side: -7.6, hp: 320, name: 'Aurora Watchtower', shotDmg: 14, shotEvery: [1.6, 2.1] },
     { kind: 'tower', zone: 4, t: 0.973, side: -7.6, hp: 320, name: 'Boss Guard Watchtower', shotDmg: 14, shotEvery: [1.55, 2.05] },
-    { kind: 'boss', zone: 4, t: 0.987, side: 0, hp: 1400, name: 'Winter Boss Fortress', shotDmg: 15, shotEvery: [1.55, 2.0], mortarDmg: 24, mortarEvery: [2.9, 3.6] }
+    { kind: 'boss', zone: 4, t: 0.987, side: 0, hp: 1400, name: 'Winter Boss Fortress', shotDmg: 15, shotEvery: [1.55, 2.0], mortarDmg: 24, mortarEvery: [2.9, 3.6] },
+    // ----- special enemies, appended so old save indices stay valid -----
+    { kind: 'sapper', zone: 0, t: 0.068, side: 2.2, hp: 55, name: 'Blossom Sapper', dmg: 30 },
+    { kind: 'sapper', zone: 0, t: 0.158, side: -2.2, hp: 60, name: 'Orchard Sapper', dmg: 30 },
+    { kind: 'mortar', zone: 0, t: 0.138, side: -8.6, hp: 150, name: 'Blossom Mortar', dmg: 20 },
+    { kind: 'sapper', zone: 1, t: 0.245, side: 2.2, hp: 72, name: 'Pine Sapper', dmg: 37 },
+    { kind: 'sapper', zone: 1, t: 0.362, side: -2.2, hp: 78, name: 'Canopy Sapper', dmg: 37 },
+    { kind: 'mortar', zone: 1, t: 0.278, side: 8.6, hp: 185, name: 'Summer Mortar', dmg: 25 },
+    { kind: 'drone', zone: 1, t: 0.335, side: -7, hp: 105, name: 'Repair Drone' },
+    { kind: 'sapper', zone: 2, t: 0.44, side: 2.2, hp: 90, name: 'Harvest Sapper', dmg: 44 },
+    { kind: 'sapper', zone: 2, t: 0.575, side: -2.2, hp: 96, name: 'Bridge Sapper', dmg: 44 },
+    { kind: 'mortar', zone: 2, t: 0.465, side: -8.6, hp: 220, name: 'Autumn Mortar', dmg: 30 },
+    { kind: 'drone', zone: 2, t: 0.545, side: 7, hp: 125, name: 'Repair Drone' },
+    { kind: 'shielded', zone: 2, t: 0.512, side: 0, hp: 390, name: 'Shielded Checkpost', armed: true, shotDmg: 10, shotEvery: [2.0, 2.5] },
+    { kind: 'generator', zone: 2, t: 0.512, side: 8.8, hp: 190, name: 'Shield Generator', parentName: 'Shielded Checkpost' },
+    { kind: 'sapper', zone: 3, t: 0.62, side: 2.2, hp: 108, name: 'Dune Sapper', dmg: 51 },
+    { kind: 'sapper', zone: 3, t: 0.685, side: -2.2, hp: 114, name: 'Oasis Sapper', dmg: 51 },
+    { kind: 'sapper', zone: 3, t: 0.78, side: 2.2, hp: 120, name: 'Mirage Sapper', dmg: 51 },
+    { kind: 'mortar', zone: 3, t: 0.645, side: 8.6, hp: 255, name: 'Desert Mortar', dmg: 35 },
+    { kind: 'mortar', zone: 3, t: 0.755, side: -8.6, hp: 270, name: 'Oasis Mortar', dmg: 35 },
+    { kind: 'drone', zone: 3, t: 0.73, side: 7, hp: 145, name: 'Repair Drone' },
+    { kind: 'shielded', zone: 3, t: 0.702, side: 0, hp: 435, name: 'Shielded Checkpost', armed: true, shotDmg: 12, shotEvery: [1.9, 2.4] },
+    { kind: 'generator', zone: 3, t: 0.702, side: -8.8, hp: 225, name: 'Shield Generator', parentName: 'Shielded Checkpost' },
+    { kind: 'sapper', zone: 4, t: 0.84, side: 2.2, hp: 126, name: 'Frost Sapper', dmg: 58 },
+    { kind: 'sapper', zone: 4, t: 0.91, side: -2.2, hp: 132, name: 'Glacier Sapper', dmg: 58 },
+    { kind: 'sapper', zone: 4, t: 0.975, side: 2.2, hp: 138, name: 'Aurora Sapper', dmg: 58 },
+    { kind: 'mortar', zone: 4, t: 0.848, side: -8.6, hp: 290, name: 'Winter Mortar', dmg: 40 },
+    { kind: 'mortar', zone: 4, t: 0.95, side: 8.6, hp: 305, name: 'Glacier Mortar', dmg: 40 },
+    { kind: 'drone', zone: 4, t: 0.895, side: -7, hp: 165, name: 'Repair Drone' },
+    { kind: 'drone', zone: 4, t: 0.958, side: 7, hp: 175, name: 'Repair Drone' },
+    { kind: 'shielded', zone: 4, t: 0.92, side: 0, hp: 480, name: 'Shielded Checkpost', armed: true, shotDmg: 14, shotEvery: [1.8, 2.3] },
+    { kind: 'generator', zone: 4, t: 0.92, side: 8.8, hp: 260, name: 'Shield Generator', parentName: 'Shielded Checkpost' },
+    // boss shield generators (two per boss) + enrage sapper waves
+    { kind: 'generator', zone: 0, t: 0.187, side: -9.4, hp: 130, name: 'Boss Shield Generator', parentName: 'Spring Boss Fortress' },
+    { kind: 'generator', zone: 0, t: 0.187, side: 9.4, hp: 130, name: 'Boss Shield Generator', parentName: 'Spring Boss Fortress' },
+    { kind: 'generator', zone: 1, t: 0.387, side: -9.4, hp: 175, name: 'Boss Shield Generator', parentName: 'Summer Boss Fortress' },
+    { kind: 'generator', zone: 1, t: 0.387, side: 9.4, hp: 175, name: 'Boss Shield Generator', parentName: 'Summer Boss Fortress' },
+    { kind: 'generator', zone: 2, t: 0.587, side: -9.4, hp: 220, name: 'Boss Shield Generator', parentName: 'Autumn Boss Fortress' },
+    { kind: 'generator', zone: 2, t: 0.587, side: 9.4, hp: 220, name: 'Boss Shield Generator', parentName: 'Autumn Boss Fortress' },
+    { kind: 'generator', zone: 3, t: 0.787, side: -9.4, hp: 265, name: 'Boss Shield Generator', parentName: 'Desert Boss Fortress' },
+    { kind: 'generator', zone: 3, t: 0.787, side: 9.4, hp: 265, name: 'Boss Shield Generator', parentName: 'Desert Boss Fortress' },
+    { kind: 'generator', zone: 4, t: 0.9855, side: -9.4, hp: 310, name: 'Boss Shield Generator', parentName: 'Winter Boss Fortress' },
+    { kind: 'generator', zone: 4, t: 0.9855, side: 9.4, hp: 310, name: 'Boss Shield Generator', parentName: 'Winter Boss Fortress' },
+    { kind: 'sapper', zone: 0, t: 0.176, side: -2.6, hp: 60, name: 'Boss Sapper', dmg: 32, parentName: 'Spring Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 0, t: 0.176, side: 2.6, hp: 60, name: 'Boss Sapper', dmg: 32, parentName: 'Spring Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 1, t: 0.376, side: -2.6, hp: 78, name: 'Boss Sapper', dmg: 39, parentName: 'Summer Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 1, t: 0.376, side: 2.6, hp: 78, name: 'Boss Sapper', dmg: 39, parentName: 'Summer Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 2, t: 0.576, side: -2.6, hp: 96, name: 'Boss Sapper', dmg: 46, parentName: 'Autumn Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 2, t: 0.576, side: 2.6, hp: 96, name: 'Boss Sapper', dmg: 46, parentName: 'Autumn Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 3, t: 0.776, side: -2.6, hp: 114, name: 'Boss Sapper', dmg: 53, parentName: 'Desert Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 3, t: 0.776, side: 2.6, hp: 114, name: 'Boss Sapper', dmg: 53, parentName: 'Desert Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 4, t: 0.9745, side: -2.6, hp: 132, name: 'Boss Sapper', dmg: 60, parentName: 'Winter Boss Fortress', wave: true },
+    { kind: 'sapper', zone: 4, t: 0.9745, side: 2.6, hp: 132, name: 'Boss Sapper', dmg: 60, parentName: 'Winter Boss Fortress', wave: true }
   ];
   ENEMY_DEFS.forEach(function (def) {
     var ep = posAt(def.t, def.side, 0);
@@ -2548,6 +2662,7 @@
     mesh.position.copy(a).addScaledVector(_dir, t);
     mesh.quaternion.setFromUnitVectors(UP, _dir.normalize());
   }
+  var legHealth = [100, 100, 100, 100]; // per-leg condition, saved
   function updateCastle(dt) {
     var targetAmp = Math.min(1.12, Math.abs(speed) / cruise);
     strideAmp += (targetAmp - strideAmp) * Math.min(1, dt * 2.0);
@@ -2555,8 +2670,15 @@
     var amp = strideAmp;
     var bob = Math.sin(gaitPhase * Math.PI * 4) * 0.085 * amp;
     var sway = Math.sin(gaitPhase * Math.PI * 2) * 0.07 * amp;
+    var limpL = Math.max(0, 62 - Math.min(legHealth[0], legHealth[2])) / 62;
+    var limpR = Math.max(0, 62 - Math.min(legHealth[1], legHealth[3])) / 62;
+    var limp = Math.max(limpL, limpR);
+    if (limp > 0) {
+      bob -= Math.abs(Math.sin(gaitPhase * Math.PI * 2)) * 0.13 * limp * Math.max(amp, 0.25);
+      sway += (limpR - limpL) * 0.16;
+    }
     castleBody.position.set(sway, bob, 0);
-    castleBody.rotation.z = Math.sin(gaitPhase * Math.PI * 2 + 0.6) * 0.023 * amp;
+    castleBody.rotation.z = Math.sin(gaitPhase * Math.PI * 2 + 0.6) * 0.023 * amp + (limpR - limpL) * 0.055;
     castleBody.rotation.x = Math.sin(gaitPhase * Math.PI * 4 + 1.2) * 0.011 * amp;
 
     var L1 = 2.05, L2 = 1.95;
@@ -2575,7 +2697,10 @@
         lift = Math.sin(s * Math.PI) * 0.68;
         pitch = Math.sin(s * Math.PI * 2) * 0.32;
       }
-      var footPos = new THREE.Vector3(leg.footX + sway * 0.35, 0.15 + lift * amp, leg.footZ + fz * amp);
+      var legIdx = castleLegs.indexOf(leg);
+      var legHurt = Math.max(0, 62 - legHealth[legIdx]) / 62;
+      var footPos = new THREE.Vector3(leg.footX + sway * 0.35,
+        0.15 + lift * amp * (1 - legHurt * 0.55), leg.footZ + fz * amp * (1 - legHurt * 0.35));
       var hipPos = new THREE.Vector3(leg.hipX + sway, DECK_Y - 0.3 + bob, leg.hipZ);
       var ankle = footPos.clone(); ankle.y += 0.42; ankle.z -= 0.05;
       // two-bone IK for the knee, pole pointing out and away from the body centre
@@ -2681,6 +2806,38 @@
   var stageStartGun = 'turret', stageStartRocket = 'rocket';
   var stageStartTech = [false, false, false, false, false];
   var shopOpen = false, shopReturn = null;
+  var runUpgrades = { legs: 0, splash: 0, magnet: 0, armorCard: 0, coolant: 0, streak: 0 };
+  var stageStartUpgrades = { legs: 0, splash: 0, magnet: 0, armorCard: 0, coolant: 0, streak: 0 };
+  var stageStartLegs = [100, 100, 100, 100];
+  var cardClaimed = [false, false, false, false, false];
+  var stageStartCards = [false, false, false, false, false];
+  var pendingCardStage = null;
+  var gunHeat = 0, overheated = 0, heatWarnTimer = 0;
+  var streakPoints = 0, streakTimer = 0;
+  var stageDamageTaken = false;
+  var pursuerU = 0, pursuerGap = 999, pursuerDmgAcc = 0, pursuerWarnTimer = 0, pursuerGrace = 0;
+  var PURSUERS = [
+    { name: 'Flood', color: 0x2a9dcc, accent: 0xbfeef8 },
+    { name: 'Wildfire', color: 0xe0641f, accent: 0xffd23e },
+    { name: 'Leaf Storm', color: 0xc96a1e, accent: 0xf2b25c },
+    { name: 'Sandstorm', color: 0xd9b96a, accent: 0xf7e3ae },
+    { name: 'Blizzard', color: 0xdceef8, accent: 0xffffff }
+  ];
+  function streakMult() { return 1 + Math.min(2, Math.floor(streakPoints / 16) * 0.25); }
+  function legSpeedFactor() {
+    var hurt = 0;
+    legHealth.forEach(function (h) { hurt += Math.max(0, 72 - h) / 72; });
+    return Math.max(0.46, 1 - hurt * 0.16);
+  }
+  function legPercent() {
+    return Math.round((legHealth[0] + legHealth[1] + legHealth[2] + legHealth[3]) / 4);
+  }
+  function legRepairCost() {
+    var missing = 0;
+    legHealth.forEach(function (h) { missing += 100 - h; });
+    return missing <= 1 ? 0 : Math.max(20, Math.ceil(missing * 0.45 / 5) * 5);
+  }
+  function rocketSplashRadius() { return ROCKET_SPLASH * (1 + runUpgrades.splash * 0.28); }
   var coins = [];
   var chestState = 'hidden', chestTimer = 0, chestStage = -1;
   function weaponDef(id) {
@@ -2727,7 +2884,7 @@
   var CASTLE_MAX_HP = 500;
   function recalcMaxHp() {
     var old = CASTLE_MAX_HP;
-    CASTLE_MAX_HP = 500 + armorLevel * 40 +
+    CASTLE_MAX_HP = 500 + armorLevel * 40 + runUpgrades.armorCard * 60 +
       (techInstalled[0] ? 80 : 0) + (techInstalled[3] ? 100 : 0) + (techInstalled[4] ? 60 : 0);
     return CASTLE_MAX_HP - old;
   }
@@ -2745,6 +2902,9 @@
     stageStartGun = equippedGun;
     stageStartRocket = equippedRocket;
     stageStartTech = techInstalled.slice();
+    stageStartUpgrades = Object.assign({}, runUpgrades);
+    stageStartLegs = legHealth.slice();
+    stageStartCards = cardClaimed.slice();
   }
   function restoreProgressionSnapshot() {
     coinsBalance = stageStartCoins;
@@ -2756,6 +2916,10 @@
     equippedRocket = stageStartRocket;
     gatlingSpin = 0;
     techInstalled = stageStartTech.slice();
+    runUpgrades = Object.assign({}, stageStartUpgrades);
+    legHealth = stageStartLegs.slice();
+    cardClaimed = stageStartCards.slice();
+    pendingCardStage = null;
     recalcMaxHp();
     if (typeof refreshWeaponVisuals === 'function') refreshWeaponVisuals();
   }
@@ -2766,6 +2930,11 @@
     equippedGun = 'turret'; equippedRocket = 'rocket';
     gatlingSpin = 0;
     techInstalled = [false, false, false, false, false];
+    runUpgrades = { legs: 0, splash: 0, magnet: 0, armorCard: 0, coolant: 0, streak: 0 };
+    legHealth = [100, 100, 100, 100];
+    cardClaimed = [false, false, false, false, false];
+    pendingCardStage = null;
+    gunHeat = 0; overheated = 0; streakPoints = 0; streakTimer = 0;
     recalcMaxHp();
     if (typeof refreshWeaponVisuals === 'function') refreshWeaponVisuals();
   }
@@ -2826,6 +2995,20 @@
   function sanitizeEquipped(value, owned, allowed, fallback) {
     return allowed.indexOf(value) >= 0 && owned[value] ? value : fallback;
   }
+  function sanitizeUpgrades(value) {
+    var out = { legs: 0, splash: 0, magnet: 0, armorCard: 0, coolant: 0, streak: 0 };
+    if (value && typeof value === 'object') {
+      Object.keys(out).forEach(function (k) { out[k] = clampSaveInt(value[k], 0, 5, 0); });
+    }
+    return out;
+  }
+  function sanitizeLegs(value) {
+    var out = [100, 100, 100, 100];
+    if (Array.isArray(value)) {
+      for (var i = 0; i < 4; i++) out[i] = clampSaveNum(value[i], 8, 100, 100);
+    }
+    return out;
+  }
   function sanitizeProgression(src) {
     var owned = sanitizeOwned(src && src.owned);
     return {
@@ -2835,7 +3018,10 @@
       owned: owned,
       equippedGun: sanitizeEquipped(src && src.equippedGun, owned, ['turret', 'machine', 'gatling'], 'turret'),
       equippedRocket: sanitizeEquipped(src && src.equippedRocket, owned, ['rocket', 'doubleRocket'], 'rocket'),
-      tech: sanitizeBool5(src && src.tech)
+      tech: sanitizeBool5(src && src.tech),
+      upgrades: sanitizeUpgrades(src && src.upgrades),
+      legs: sanitizeLegs(src && src.legs),
+      cards: sanitizeBool5(src && src.cards)
     };
   }
   function showSaveIndicator() {
@@ -2866,6 +3052,11 @@
       equippedGun: equippedGun,
       equippedRocket: equippedRocket,
       tech: techInstalled.slice(),
+      upgrades: Object.assign({}, runUpgrades),
+      legs: legHealth.slice(),
+      cards: cardClaimed.slice(),
+      pendingCardStage: pendingCardStage,
+      stageDamageTaken: stageDamageTaken,
       currentStage: currentStage,
       highestStageUnlocked: highestStageUnlocked,
       completedStages: completedStages.slice(),
@@ -2891,6 +3082,9 @@
         equippedGun: stageStartGun,
         equippedRocket: stageStartRocket,
         tech: stageStartTech.slice(),
+        upgrades: Object.assign({}, stageStartUpgrades),
+        legs: stageStartLegs.slice(),
+        cards: stageStartCards.slice(),
         score: stageStartScore,
         totalDestroyed: stageStartDestroyed
       }
@@ -2937,6 +3131,10 @@
       coins: live.coins, totalCoins: live.totalCoins, armor: live.armor,
       owned: live.owned, equippedGun: live.equippedGun,
       equippedRocket: live.equippedRocket, tech: live.tech,
+      upgrades: live.upgrades, legs: live.legs, cards: live.cards,
+      pendingCardStage: data.pendingCardStage === null || data.pendingCardStage === undefined
+        ? null : clampSaveInt(data.pendingCardStage, 0, 4, 0),
+      stageDamageTaken: data.stageDamageTaken === true,
       currentStage: stage,
       highestStageUnlocked: Math.max(stage, clampSaveInt(data.highestStageUnlocked, 0, 4, stage)),
       completedStages: sanitizeBool5(data.completedStages),
@@ -2955,6 +3153,7 @@
         coins: snap.coins, totalCoins: snap.totalCoins, armor: snap.armor,
         owned: snap.owned, equippedGun: snap.equippedGun,
         equippedRocket: snap.equippedRocket, tech: snap.tech,
+        upgrades: snap.upgrades, legs: snap.legs, cards: snap.cards,
         score: clampSaveInt(snapSrc.score, 0, 999999999, 0),
         totalDestroyed: clampSaveInt(snapSrc.totalDestroyed, 0, 100000, 0)
       }
@@ -2968,6 +3167,9 @@
     stageStartGun = snap.equippedGun;
     stageStartRocket = snap.equippedRocket;
     stageStartTech = snap.tech.slice();
+    stageStartUpgrades = Object.assign({}, snap.upgrades);
+    stageStartLegs = snap.legs.slice();
+    stageStartCards = snap.cards.slice();
     stageStartScore = snap.score;
     stageStartDestroyed = snap.totalDestroyed;
   }
@@ -2983,6 +3185,10 @@
     equippedGun = data.equippedGun;
     equippedRocket = data.equippedRocket;
     techInstalled = data.tech.slice();
+    runUpgrades = Object.assign({}, data.upgrades);
+    legHealth = data.legs.slice();
+    cardClaimed = data.cards.slice();
+    pendingCardStage = data.pendingCardStage;
     completedStages = data.completedStages.slice();
     highestStageUnlocked = data.highestStageUnlocked;
     score = data.score;
@@ -3015,8 +3221,10 @@
         e.cannons.forEach(function (cn) {
           cn.group.visible = false; cn.flash.visible = false; cn.charge.visible = false;
         });
+        hideEnemyExtras(e);
         deadCount++;
       });
+      enemies.forEach(function (e) { refreshShield(e); });
       destroyedStage = deadCount;
       totalDestroyed = Math.max(totalDestroyed, destroyedStage);
       castleHp = Math.max(1, Math.min(CASTLE_MAX_HP, data.castleHp));
@@ -3032,6 +3240,13 @@
       updateStagePips();
       updateHud();
     }
+    stageDamageTaken = data.stageDamageTaken || castleHp < CASTLE_MAX_HP;
+    pursuerU = u - 58 / curveLen;
+    if (pendingCardStage !== null && !cardClaimed[pendingCardStage]) {
+      showCardChoice(pendingCardStage);
+    } else {
+      pendingCardStage = null;
+    }
     saveSuspended = false;
     saveGame(false);
   }
@@ -3040,6 +3255,7 @@
     if (storage) { try { storage.removeItem(SAVE_KEY); } catch (err) {} }
     highestStageUnlocked = 0;
     pendingNextStage = null;
+    pendingCardStage = null;
     chestPending = false;
     restartCampaign(); // Stage 1, 0 coins, starting weapons; writes a fresh save
     setStatus('Save reset — Stage 1, Spring');
@@ -3526,21 +3742,213 @@
     return { group: g, cannons: cannons };
   }
 
+
+  // ----- special enemies: sappers, mortars, drones, shielded posts -----
+  var mortarShells = [];
+  function noMerge(obj) {
+    obj.traverse(function (o) { if (o.isMesh) o.userData.noMerge = true; });
+    return obj;
+  }
+  function makeShieldMesh(parent, w, h, y, z) {
+    var m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14),
+      new THREE.MeshBasicMaterial({ color: 0x53d8e8, transparent: true, opacity: 0.2,
+        depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    m.scale.set(w, h, 1.6);
+    m.position.set(0, y, z);
+    m.userData.noMerge = true;
+    parent.add(m);
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 8, 40),
+      new THREE.MeshBasicMaterial({ color: 0x9aeef8, transparent: true, opacity: 0.75, fog: false }));
+    rim.scale.set(w, h, 1);
+    rim.position.set(0, y, z - 0.4);
+    rim.userData.noMerge = true;
+    parent.add(rim);
+    return { mesh: m, rim: rim };
+  }
+  function makeBeam(color, radius) {
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 7),
+      new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.65, fog: false, depthWrite: false }));
+    m.visible = false;
+    scene.add(m);
+    return m;
+  }
+  function poseBeam(mesh, a, b) { poseSegment(mesh, a, b); }
+  function buildSapper(def) {
+    var th = ENEMY_THEMES[def.zone];
+    var p = posAt(def.t, def.side, 0);
+    var g = new THREE.Group();
+    g.position.copy(p);
+    g.rotation.y = frameAt(def.t).yaw + Math.PI;
+    box(1.5, 0.55, 2.0, 0x4a3a2c, 0, 0.62, 0, g, { tex: 'wood', flat: true });
+    box(1.2, 0.5, 0.9, th.accent, 0, 1.12, -0.35, g, { flat: true });
+    var bomb = blob(0.62, 0x2a2a30, 0, 1.25, 0.45, g, { flat: true });
+    bomb.material = new THREE.MeshLambertMaterial({ color: 0x2a2a30, emissive: 0xe03a2e, emissiveIntensity: 0.25, flatShading: true });
+    noMerge(bomb);
+    cone(0.2, 0.55, 7, 0xe03a2e, 0, 1.95, 0.45, g, { cast: false });
+    [-0.85, 0.85].forEach(function (wx) {
+      [-0.7, 0.7].forEach(function (wz) {
+        cyl(0.42, 0.42, 0.22, 12, 0x33302c, wx, 0.42, wz, g, { rz: Math.PI / 2, flat: true });
+        cyl(0.16, 0.16, 0.26, 8, 0xd9a441, wx, 0.42, wz, g, { rz: Math.PI / 2, cast: false });
+      });
+    });
+    cyl(0.035, 0.05, 1.1, 6, 0x45301e, -0.55, 1.8, -0.7, g, { cast: false });
+    box(0.05, 0.42, 0.8, 0xe03a2e, -0.55, 2.15, -1.05, g, { cast: false });
+    var warn = glowSprite(0xff3a2e, 2.2, 0.85, 0, 2.15, 0.45, g);
+    warn.visible = false;
+    world.add(g);
+    return { group: g, cannons: [], bomb: bomb, warn: warn };
+  }
+  function buildMortar(def) {
+    var th = ENEMY_THEMES[def.zone];
+    var p = posAt(def.t, def.side, 0);
+    var g = new THREE.Group();
+    g.position.copy(p);
+    g.rotation.y = frameAt(def.t).yaw;
+    cyl(2.3, 2.7, 0.55, 16, th.stone, 0, 0.28, 0, g, { flat: true, tex: 'stone' });
+    cyl(1.55, 1.95, 3.4, 12, th.main, 0, 2.2, 0, g, { flat: true, tex: 'wood' });
+    [1.2, 2.4, 3.6].forEach(function (by) {
+      cyl(1.85 - by * 0.06, 1.85 - by * 0.06, 0.2, 12, th.accent, 0, by, 0, g, { flat: true, cast: false });
+    });
+    box(2.9, 0.3, 2.9, th.stone, 0, 4.05, 0, g, { tex: 'stone', flat: true });
+    var tube = new THREE.Group();
+    tube.position.set(0, 4.35, 0);
+    tube.rotation.x = -0.72;
+    g.add(tube);
+    cyl(0.42, 0.52, 2.3, 12, 0x27333e, 0, 0.9, 0, tube, { flat: true });
+    cyl(0.56, 0.56, 0.35, 12, 0xd9a441, 0, 1.95, 0, tube, { flat: true, cast: false });
+    blob(0.55, 0x3a4a56, 0, -0.15, 0, tube, { flat: true });
+    noMerge(tube);
+    [[-1.7, 1.2], [1.7, 1.2], [1.7, -1.2]].forEach(function (bp) {
+      blob(0.5, 0x2a2a30, bp[0], 0.5, bp[1], g, { flat: true });
+      cone(0.18, 0.5, 7, 0xe03a2e, bp[0], 1.1, bp[1], g, { cast: false });
+    });
+    box(0.9, 1.1, 0.08, 0xe03a2e, 0, 2.7, -1.78, g, { cast: false });
+    blob(0.24, 0xfff6e0, 0, 2.85, -1.86, g, { sy: 1.15, sz: 0.3, cast: false });
+    world.add(g);
+    return { group: g, cannons: [], tube: tube };
+  }
+  function buildDrone(def) {
+    var p = posAt(def.t, def.side, 0);
+    var g = new THREE.Group();
+    g.position.set(p.x, 6.4, p.z);
+    var body = blob(0.85, 0x2a9d8f, 0, 0, 0, g, { sy: 0.72, sz: 1.15, flat: true });
+    box(0.9, 0.34, 0.9, 0xfff6e0, 0, 0.42, 0, g, { flat: true });
+    box(0.18, 0.62, 0.1, 0xe03a2e, 0, 0.78, 0, g, { cast: false });
+    box(0.52, 0.18, 0.1, 0xe03a2e, 0, 0.78, 0, g, { cast: false });
+    blob(0.3, 0x27333e, 0, -0.05, 0.85, g, { smooth: true, cast: false });
+    glowSprite(0x7ae0a8, 2.4, 0.5, 0, 0, 0, g);
+    var rotors = [];
+    [[-1.15, -0.8], [1.15, -0.8], [-1.15, 0.8], [1.15, 0.8]].forEach(function (rp) {
+      box(0.95, 0.1, 0.16, 0x3a4a56, rp[0] * 0.55, 0.32, rp[1] * 0.55, g,
+        { ry: Math.atan2(rp[1], rp[0]), cast: false });
+      var rotor = new THREE.Group();
+      rotor.position.set(rp[0], 0.48, rp[1]);
+      box(1.25, 0.05, 0.17, 0xd8e8ec, 0, 0, 0, rotor, { cast: false });
+      box(0.17, 0.05, 1.25, 0xd8e8ec, 0, 0, 0, rotor, { cast: false });
+      cyl(0.13, 0.13, 0.2, 8, 0xd9a441, 0, 0, 0, rotor, { cast: false });
+      noMerge(rotor);
+      g.add(rotor);
+      rotors.push(rotor);
+    });
+    var beam = makeBeam(0x53e88a, 0.09);
+    world.add(g);
+    return { group: g, cannons: [], rotors: rotors, beam: beam };
+  }
+  function buildGenerator(def) {
+    var th = ENEMY_THEMES[def.zone];
+    var p = posAt(def.t, def.side, 0);
+    var g = new THREE.Group();
+    g.position.copy(p);
+    g.rotation.y = frameAt(def.t).yaw;
+    cyl(1.5, 1.85, 0.5, 12, th.stone, 0, 0.25, 0, g, { flat: true, tex: 'stone' });
+    box(1.1, 2.2, 1.1, 0x37424e, 0, 1.55, 0, g, { flat: true, tex: 'stone' });
+    [-0.75, 0.75].forEach(function (px) {
+      cyl(0.14, 0.2, 3.1, 8, 0xd9a441, px, 1.9, 0, g, { flat: true });
+      blob(0.22, 0x53d8e8, px, 3.55, 0, g, { smooth: true, cast: false });
+    });
+    var core = cone(0.72, 1.9, 6, 0x53d8e8, 0, 3.55, 0, g, { rx: Math.PI });
+    core.material = new THREE.MeshLambertMaterial({ color: 0x53d8e8, emissive: 0x1a9dc4, emissiveIntensity: 1.5, flatShading: true });
+    noMerge(core);
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.07, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0x9aeef8, fog: false }));
+    ring.position.y = 3.55;
+    ring.rotation.x = Math.PI / 2.4;
+    ring.userData.noMerge = true;
+    g.add(ring);
+    glowSprite(0x53d8e8, 3.4, 0.55, 0, 3.55, 0, g);
+    var beam = makeBeam(0x53d8e8, 0.07);
+    world.add(g);
+    return { group: g, cannons: [], core: core, ring: ring, beam: beam };
+  }
+  function buildShielded(def) {
+    var built = buildCheckpost(def);
+    built.shield = makeShieldMesh(built.group, 4.9, 3.6, 3.1, -2.3);
+    return built;
+  }
+  function hideEnemyExtras(e) {
+    if (e.shield) { e.shield.mesh.visible = false; e.shield.rim.visible = false; }
+    if (e.beam) e.beam.visible = false;
+    if (e.warn) e.warn.visible = false;
+    if (e.rotors) e.rotors.forEach(function (r) { r.visible = false; });
+    if (e.core) e.core.visible = false;
+    if (e.ring) e.ring.visible = false;
+  }
+  function refreshShield(e) {
+    if (!e || !e.generators) return;
+    e.shielded = e.alive && e.generators.some(function (g) { return g.alive; });
+    if (e.shield) {
+      var show = e.shielded && e.active;
+      e.shield.mesh.visible = show;
+      e.shield.rim.visible = show;
+    }
+    e.generators.forEach(function (g) {
+      if (g.beam) g.beam.visible = g.alive && g.active && e.alive && e.active;
+    });
+  }
+  function clearMortarShells() {
+    mortarShells.forEach(function (sh) {
+      scene.remove(sh.ring); scene.remove(sh.disc); scene.remove(sh.shell);
+    });
+    mortarShells = [];
+  }
+
   ENEMY_DEFS.forEach(function (def, idx) {
     var built = def.kind === 'boss' ? buildBossFortress(def) :
-      def.kind === 'checkpost' ? buildCheckpost(def) : buildWatchtower(def);
+      def.kind === 'checkpost' ? buildCheckpost(def) :
+      def.kind === 'shielded' ? buildShielded(def) :
+      def.kind === 'sapper' ? buildSapper(def) :
+      def.kind === 'mortar' ? buildMortar(def) :
+      def.kind === 'drone' ? buildDrone(def) :
+      def.kind === 'generator' ? buildGenerator(def) : buildWatchtower(def);
+    if (def.kind === 'boss') built.shield = makeShieldMesh(built.group, 7.4, 5.6, 4.6, -3.4);
     var orderInStage = 0;
     enemies.forEach(function (oe) { if (oe.stage === def.zone) orderInStage++; });
+    var special = ['sapper', 'mortar', 'drone', 'shielded', 'generator'].indexOf(def.kind) >= 0;
     var e = {
       def: def, kind: def.kind, zone: def.zone, stage: def.zone, t: def.t, name: def.name,
-      order: orderInStage,
+      order: special ? 4 : orderInStage,
       group: built.group, cannons: built.cannons || [],
+      shield: built.shield || null, beam: built.beam || null,
+      rotors: built.rotors || null, core: built.core || null, ring: built.ring || null,
+      bomb: built.bomb || null, warn: built.warn || null, tube: built.tube || null,
+      generators: [], parent: null, shielded: false, phase: 1,
+      dormant: !!def.wave, wave: !!def.wave, sapperState: 'wait', beepTimer: 0,
+      mortarTimer: 2 + Math.random() * 2, barrageTimer: 3, healTarget: null,
+      spawnPos: built.group.position.clone(), spawnYaw: built.group.rotation.y,
       maxHp: def.hp, hp: def.hp, alive: true, active: false, enraged: false,
-      aimY: def.kind === 'boss' ? 3.6 : def.kind === 'checkpost' ? 2.3 : 5.2,
-      labelY: def.kind === 'boss' ? 13.9 : def.kind === 'checkpost' ? 7.1 : 9.7,
-      radius: def.kind === 'boss' ? 5.2 : def.kind === 'checkpost' ? 3.4 : 2.6,
+      aimY: def.kind === 'boss' ? 3.6 : def.kind === 'checkpost' || def.kind === 'shielded' ? 2.3 :
+        def.kind === 'sapper' ? 1.2 : def.kind === 'drone' ? 6.4 : def.kind === 'generator' ? 3.4 :
+        def.kind === 'mortar' ? 3.4 : 5.2,
+      labelY: def.kind === 'boss' ? 13.9 : def.kind === 'checkpost' || def.kind === 'shielded' ? 7.1 :
+        def.kind === 'sapper' ? 3.4 : def.kind === 'drone' ? 8.6 : def.kind === 'generator' ? 5.6 :
+        def.kind === 'mortar' ? 6.6 : 9.7,
+      radius: def.kind === 'boss' ? 5.2 : def.kind === 'checkpost' || def.kind === 'shielded' ? 3.4 :
+        def.kind === 'sapper' ? 1.6 : def.kind === 'drone' ? 1.7 : def.kind === 'generator' ? 2.0 :
+        def.kind === 'mortar' ? 2.7 : 2.6,
       stopDist: def.kind === 'boss' ? 13.5 : 11,
-      scoreValue: def.kind === 'boss' ? 1000 : def.kind === 'checkpost' ? 250 : 150,
+      scoreValue: def.kind === 'boss' ? 1000 : def.kind === 'checkpost' || def.kind === 'shielded' ? 250 :
+        def.kind === 'sapper' ? 90 : def.kind === 'drone' ? 140 : def.kind === 'generator' ? 160 :
+        def.kind === 'mortar' ? 180 : 150,
       collapse: 0, parts: []
     };
     e.cannons.forEach(function (cn, ci) { cn.timer = 1.4 + orderInStage * 0.31 + ci * 0.83 + Math.random() * 0.7; });
@@ -3552,13 +3960,60 @@
     });
     var label = document.createElement('div');
     label.className = 'enemy-label' + (def.kind === 'boss' ? ' boss-label' : '');
-    label.innerHTML = '<div>' + (def.kind === 'boss' ? '&#9733; BOSS · ' : '') + def.name + '</div><div class="bar"><div class="fill" style="width:100%"></div></div><div class="hp">' + def.hp + ' / ' + def.hp + ' HP</div>';
+    label.innerHTML = '<div>' + (def.kind === 'boss' ? '&#9733; BOSS · ' :
+      def.kind === 'sapper' ? '&#9888; ' : def.kind === 'drone' ? '&#10010; ' :
+      def.kind === 'generator' ? '&#9670; ' : def.kind === 'mortar' ? '&#9673; ' : '') + def.name +
+      '</div><div class="bar"><div class="fill" style="width:100%"></div></div><div class="hp">' + def.hp + ' / ' + def.hp + ' HP</div>';
     labelsLayer.appendChild(label);
     e.label = label;
     e.labelFill = label.querySelector('.fill');
     e.labelHp = label.querySelector('.hp');
     enemies.push(e);
   });
+
+  enemies.forEach(function (e) {
+    if (!e.def.parentName) return;
+    var parent = null;
+    enemies.forEach(function (o) {
+      if (o.stage === e.stage && o.name === e.def.parentName) parent = o;
+    });
+    e.parent = parent;
+    if (parent && e.kind === 'generator') {
+      parent.generators.push(e);
+      var a = e.group.position.clone().add(new THREE.Vector3(0, 3.55, 0));
+      var b = parent.group.position.clone().add(new THREE.Vector3(0, parent.kind === 'boss' ? 5.2 : 3.2, 0));
+      poseBeam(e.beam, a, b);
+    }
+  });
+  enemies.forEach(function (e) { refreshShield(e); });
+
+  // ----- seasonal pursuer: themed threat wall behind the castle -----
+  var pursuerGroup = new THREE.Group();
+  var pursuerParts = [];
+  (function buildPursuer() {
+    var wallMat = new THREE.MeshBasicMaterial({ color: 0x2a9dcc, transparent: true, opacity: 0.34, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    var wall = new THREE.Mesh(new THREE.BoxGeometry(19, 8.5, 1.6), wallMat);
+    wall.position.y = 4.0;
+    pursuerGroup.add(wall);
+    pursuerParts.push({ obj: wall, baseY: 4.0, phase: 0, wall: true });
+    for (var i = 0; i < 11; i++) {
+      var x = -8.5 + i * 1.7;
+      var blobMesh = blob(rr(1.1, 1.9), 0x2a9dcc, x, rr(0.8, 6.8), rr(-0.7, 0.7), pursuerGroup, { cast: false });
+      blobMesh.material = new THREE.MeshBasicMaterial({ color: 0x2a9dcc, transparent: true, opacity: 0.55, fog: false });
+      pursuerParts.push({ obj: blobMesh, baseY: blobMesh.position.y, phase: i * 0.9 });
+      var coneMesh = cone(rr(0.7, 1.2), rr(2.2, 4.2), 7, 0xbfeef8, x + 0.7, rr(1.6, 5.4), 0.5, pursuerGroup, { cast: false });
+      coneMesh.material = new THREE.MeshBasicMaterial({ color: 0xbfeef8, transparent: true, opacity: 0.6, fog: false });
+      pursuerParts.push({ obj: coneMesh, baseY: coneMesh.position.y, phase: i * 1.3 + 2 });
+    }
+    pursuerGroup.visible = false;
+    scene.add(pursuerGroup);
+  })();
+  function themePursuer(stageIdx) {
+    var th = PURSUERS[stageIdx];
+    pursuerParts.forEach(function (part, i) {
+      part.obj.material.color.setHex(part.wall ? th.color : (i % 2 ? th.accent : th.color));
+    });
+  }
 
   // target marker: pulsing ring + diamond
   var targetMarker = new THREE.Group();
@@ -3580,12 +4035,17 @@
   });
   var coinGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.14, 20);
   var coinFaceGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.17, 16);
-  function dropCoins(e) {
+  function dropCoins(e, bonusCoins) {
     // checkposts always spill their strongbox; towers only sometimes.
     // The first kill of a stage always drops, so the loop is taught early.
-    var drops = e.kind === 'checkpost' || destroyedStage <= 1 || Math.random() < 0.65;
-    if (!drops) return 0;
-    var count = 5 + Math.floor(Math.random() * 4) + e.stage;
+    // Sappers/drones/generators carry little loot, so streak and close-range
+    // bonuses (bonusCoins) are how aggressive play pays.
+    var drops = e.kind === 'checkpost' || e.kind === 'shielded' || e.kind === 'mortar' ||
+      destroyedStage <= 1 || Math.random() < 0.65;
+    if (!drops && !bonusCoins) return 0;
+    var base = e.kind === 'sapper' || e.kind === 'drone' || e.kind === 'generator'
+      ? 2 : 5 + Math.floor(Math.random() * 4) + e.stage;
+    var count = (drops ? base : 0) + (bonusCoins || 0);
     var start = e.group.position.clone().add(new THREE.Vector3(0, 3.4, 0));
     for (var i = 0; i < count; i++) {
       var tOff = (Math.random() * 10 - 3) / curveLen;
@@ -3645,8 +4105,9 @@
         var dx = castle.position.x - c.mesh.position.x;
         var dz = castle.position.z - c.mesh.position.z;
         var dist = Math.sqrt(dx * dx + dz * dz);
-        if (!paused && !gameOver && dist < 5.2 && dist > 0.01) {
-          var pull = dt * (5.2 - dist) * 1.7;
+        var magnetR = 5.2 + runUpgrades.magnet * 2.4;
+        if (!paused && !gameOver && dist < magnetR && dist > 0.01) {
+          var pull = dt * (magnetR - dist) * (1.7 + runUpgrades.magnet * 0.35);
           c.mesh.position.x += dx / dist * pull;
           c.mesh.position.z += dz / dist * pull;
           c.target.x = c.mesh.position.x;
@@ -3776,6 +4237,7 @@
       : 'Chest opened: +' + coinBonus + ' coins!');
     updateHud();
     chestPending = false;
+    if (!cardClaimed[stage]) pendingCardStage = stage;
     saveGame(true);
   }
   function updateChest(dt) {
@@ -3821,6 +4283,68 @@
       chestGlow.material.opacity = 0.45 + Math.sin(elapsed * 3) * 0.15;
     }
   }
+
+  // ----- boss upgrade cards: pick 1 of 3, kept for the campaign -----
+  var CARD_DEFS = [
+    { id: 'legs', icon: '&#9881;', name: 'Swift Legs', text: 'Castle walks 12% faster, even while limping. Outrun the pursuer and dodge mortar circles.' },
+    { id: 'splash', icon: '&#10038;', name: 'Bigger Rocket Splash', text: 'Rocket explosions cover 28% more ground — generators and sappers caught in the blast.' },
+    { id: 'magnet', icon: '&#9673;', name: 'Coin Magnet', text: 'Coins fly to the castle from much further away. No loot left behind in the storm.' },
+    { id: 'armorCard', icon: '&#9829;', name: 'Extra Armor', text: '+60 max HP right now, and the bigger hull stays for every later stage.' },
+    { id: 'coolant', icon: '&#10052;', name: 'Coolant Tanks', text: 'Gun heat builds slower and vents 40% faster. Hold the Gatling trigger longer.' },
+    { id: 'streak', icon: '&#9733;', name: 'Streak Keeper', text: 'Your kill-streak multiplier decays far more slowly between fights.' }
+  ];
+  function showCardChoice(stage) {
+    pendingCardStage = stage;
+    paused = true;
+    firing.gun = firing.rocket = false;
+    fireBtn.classList.remove('pressed'); rocketBtn.classList.remove('pressed');
+    var pool = CARD_DEFS.filter(function (c) { return runUpgrades[c.id] < 3; });
+    if (pool.length < 3) pool = CARD_DEFS.slice();
+    var start = (stage * 2) % pool.length;
+    var picks = [pool[start % pool.length], pool[(start + 2) % pool.length], pool[(start + 4) % pool.length]];
+    var seen = {};
+    picks = picks.filter(function (c) { if (seen[c.id]) return false; seen[c.id] = true; return true; });
+    pool.forEach(function (c) { if (picks.length < 3 && !seen[c.id]) { picks.push(c); seen[c.id] = true; } });
+    document.getElementById('cardChoiceKicker').textContent =
+      STAGE_DEFS[stage].name.toUpperCase() + ' BOSS DEFEATED';
+    document.getElementById('cardGrid').innerHTML = picks.map(function (c) {
+      return '<button type="button" class="upgrade-card" data-card="' + c.id + '">' +
+        '<span class="card-icon" aria-hidden="true">' + c.icon + '</span>' +
+        '<b>' + c.name + '</b><span>' + c.text + '</span>' +
+        '<span class="card-level">' + (runUpgrades[c.id] ? 'OWNED x' + runUpgrades[c.id] + ' — STACKS' : 'NEW') + '</span></button>';
+    }).join('');
+    document.getElementById('cardChoice').classList.add('show');
+    setStatus('Choose 1 of 3 boss upgrade cards.');
+  }
+  function chooseCard(id) {
+    if (pendingCardStage === null) return;
+    var stage = pendingCardStage;
+    var def = null;
+    CARD_DEFS.forEach(function (c) { if (c.id === id) def = c; });
+    if (!def) return;
+    runUpgrades[id] = Math.min(5, runUpgrades[id] + 1);
+    if (id === 'armorCard') {
+      var heal = recalcMaxHp();
+      if (heal > 0) castleHp = Math.min(CASTLE_MAX_HP, castleHp + heal);
+    }
+    cardClaimed[stage] = true;
+    pendingCardStage = null;
+    document.getElementById('cardChoice').classList.remove('show');
+    paused = false;
+    sfx.play('cardPick');
+    burst(castle.position.clone().add(new THREE.Vector3(0, 8, 0)),
+      [0xffd23e, 0x7ae0d4, 0xf28bb4], 34, 6, 0.3, 1.2, 6, false);
+    spawnDamageNum(castle.position.clone().add(new THREE.Vector3(0, 9.8, 0)),
+      def.name.toUpperCase() + '!', '#ffd23e', true);
+    showBanner('UPGRADE INSTALLED', def.name, 'Through the finish gate!');
+    setStatus(def.name + ' installed — the finish gate is open!');
+    updateHud();
+    saveGame(true);
+  }
+  document.getElementById('cardGrid').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-card]') : null;
+    if (btn) chooseCard(btn.getAttribute('data-card'));
+  });
 
   // ----- weapon workshop: buy guns, launchers, guidance and armor -----
   var WEAPON_ICONS = {
@@ -3919,13 +4443,36 @@
         : '<button type="button" class="buy-btn" data-buy-armor="1"' +
           (coinsBalance < armorCost() ? ' disabled' : '') +
           '><span class="coin-dot" aria-hidden="true"></span> ' + armorCost() + ' &nbsp;·&nbsp; UPGRADE</button>') +
+      '</div>' +
+      '<div class="shop-card' + (lastBoughtId === 'legs' ? ' just-bought' : '') + '">' +
+      '<span class="shop-icon" aria-hidden="true">' + weaponIcon('armor') + '</span>' +
+      '<h3>Leg Repair</h3>' +
+      '<span class="shop-level">LEGS ' + legPercent() + '%</span>' +
+      '<span class="shop-stats">' + legHealth.map(function (h) { return Math.round(h) + '%'; }).join(' · ') + '</span>' +
+      '<p class="shop-effect">' + (legRepairCost() === 0
+        ? 'All four legs are sound. Sappers, mortars and the pursuer will try to change that.'
+        : 'A damaged leg makes the castle limp and walk slower. Repair all four legs' +
+          (coinsBalance < legRepairCost() ? ' — or spend what you have on a partial repair.' : '.')) + '</p>' +
+      (legRepairCost() === 0
+        ? '<button type="button" class="buy-btn equipped-btn" disabled>LEGS SOUND</button>'
+        : '<button type="button" class="buy-btn" data-buy-legs="1"' +
+          (coinsBalance <= 0 ? ' disabled' : '') +
+          '><span class="coin-dot" aria-hidden="true"></span> ' +
+          Math.min(coinsBalance, legRepairCost()) + ' &nbsp;·&nbsp; ' +
+          (coinsBalance < legRepairCost() ? 'PARTIAL REPAIR' : 'REPAIR LEGS') + '</button>') +
       '</div>';
     document.getElementById('weaponShopGrid').innerHTML = html;
     var ownedTech = TECH_DEFS.filter(function (t, i) { return techInstalled[i]; })
       .map(function (t) { return t.name; });
-    document.getElementById('shopTech').innerHTML = ownedTech.length
-      ? 'Boss tech installed: <b>' + ownedTech.join('</b> · <b>') + '</b>'
-      : 'No boss tech yet — defeat a boss and open its chest to install new tech.';
+    var ownedCards = CARD_DEFS.filter(function (c) { return runUpgrades[c.id] > 0; })
+      .map(function (c) { return c.name + (runUpgrades[c.id] > 1 ? ' x' + runUpgrades[c.id] : ''); });
+    document.getElementById('shopTech').innerHTML =
+      (ownedTech.length
+        ? 'Boss tech installed: <b>' + ownedTech.join('</b> · <b>') + '</b>'
+        : 'No boss tech yet — defeat a boss and open its chest to install new tech.') +
+      (ownedCards.length ? '<br />Boss upgrade cards: <b>' + ownedCards.join('</b> · <b>') + '</b>' : '') +
+      '<br />Legs <b>' + legPercent() + '%</b> · walk speed <b>' +
+      Math.round(legSpeedFactor() * (1 + runUpgrades.legs * 0.12) * 100) + '%</b>';
   }
   function openShop(returnToId) {
     if (gameOver || shopOpen) return;
@@ -3947,6 +4494,8 @@
       document.getElementById(shopReturn).classList.add('show');
       shopReturn = null;
       // stay paused: the overlay we came from is back in charge
+    } else if (pendingCardStage !== null) {
+      showCardChoice(pendingCardStage);
     } else {
       paused = false;
     }
@@ -4013,13 +4562,31 @@
     updateHud();
     saveGame(true);
   }
+  function buyLegRepair() {
+    var cost = legRepairCost();
+    if (cost <= 0 || coinsBalance <= 0) { sfx.play('denied'); return; }
+    var spend = Math.min(coinsBalance, cost);
+    var frac = spend / cost;
+    coinsBalance -= spend;
+    legHealth = legHealth.map(function (h) { return Math.min(100, h + (100 - h) * frac); });
+    lastBoughtId = 'legs';
+    sfx.play('upgrade');
+    burst(castle.position.clone().add(new THREE.Vector3(0, 2.2, 0)),
+      [0x7ae0a8, 0xffd23e, 0xfff3b0], 26, 5, 0.3, 1.0, 6, false);
+    setStatus('Legs repaired to ' + legPercent() + '%!');
+    updateShopUi();
+    updateHud();
+    saveGame(true);
+  }
   document.getElementById('weaponShopGrid').addEventListener('click', function (e) {
     var buyBtn = e.target.closest ? e.target.closest('[data-buy]') : null;
     var equipBtn = e.target.closest ? e.target.closest('[data-equip]') : null;
     var armorBtn = e.target.closest ? e.target.closest('[data-buy-armor]') : null;
+    var legsBtn = e.target.closest ? e.target.closest('[data-buy-legs]') : null;
     if (buyBtn && !buyBtn.disabled) buyWeapon(buyBtn.getAttribute('data-buy'));
     else if (equipBtn && !equipBtn.disabled) equipWeapon(equipBtn.getAttribute('data-equip'));
     else if (armorBtn && !armorBtn.disabled) buyArmor();
+    else if (legsBtn && !legsBtn.disabled) buyLegRepair();
   });
 
   // ----- particles, damage numbers, projectiles -----
@@ -4142,9 +4709,9 @@
     shake = Math.max(shake, reducedMotion ? 0.05 : 0.3);
     var splashHits = 0;
     enemies.forEach(function (e2) {
-      if (!e2.alive || !e2.active) return;
+      if (!e2.alive || !e2.active || e2.dormant) return;
       var d = e2.group.position.distanceTo(impact);
-      if (d < ROCKET_SPLASH + e2.radius * 0.4) {
+      if (d < rocketSplashRadius() + e2.radius * 0.4) {
         splashHits++;
         var direct = pr.target === e2 && d < e2.radius + 1.6;
         damageEnemy(e2, direct ? pr.damage : Math.round(pr.damage * 0.58), enemyCenter(e2), true);
@@ -4175,6 +4742,7 @@
       (ownedWeapons.guided ? ', guided' : ', unguided'));
     hudDestroyed.textContent = destroyedStage + '/' + stageEnemyCount(currentStage);
     hudStage.textContent = 'Stage ' + (currentStage + 1) + '/5';
+    if (typeof updateMiniHud === 'function') updateMiniHud();
     hudSeason.textContent = STAGE_DEFS[currentStage].name;
   }
   function updateProgress() {
@@ -4187,7 +4755,7 @@
   }
   function stageEnemyCount(stageIdx) {
     var n = 0;
-    enemies.forEach(function (e) { if (e.stage === stageIdx) n++; });
+    enemies.forEach(function (e) { if (e.stage === stageIdx && !e.wave) n++; });
     return n;
   }
   function updateStagePips() {
@@ -4218,9 +4786,37 @@
     e.alive = false;
     e.hp = 0;
     e.collapse = 0.0001;
-    destroyedStage++;
-    totalDestroyed++;
-    score += e.scoreValue;
+    if (!e.wave) { destroyedStage++; totalDestroyed++; }
+    var mult = streakMult();
+    var distToCastle = castle.position.distanceTo(e.group.position);
+    var closeKill = distToCastle < 17 && e.kind !== 'generator';
+    var bonusCoins = Math.round((mult - 1) * 3) + (closeKill ? 2 : 0);
+    score += Math.round(e.scoreValue * mult);
+    hideEnemyExtras(e);
+    if (e.parent) refreshShield(e.parent);
+    if (e.generators && e.generators.length) refreshShield(e);
+    if (e.kind === 'mortar') {
+      for (var msi = mortarShells.length - 1; msi >= 0; msi--) {
+        if (mortarShells[msi].owner === e) {
+          scene.remove(mortarShells[msi].ring); scene.remove(mortarShells[msi].disc);
+          scene.remove(mortarShells[msi].shell); mortarShells.splice(msi, 1);
+        }
+      }
+    }
+    if (e.kind === 'generator') {
+      sfx.play('generatorDown');
+      var shieldDown = e.parent && !e.parent.shielded && e.parent.alive;
+      spawnDamageNum(enemyCenter(e).add(new THREE.Vector3(0, 2.2, 0)),
+        shieldDown ? 'SHIELD DOWN!' : 'GENERATOR DOWN!', '#7ae0f8', true);
+      if (shieldDown && e.parent.kind === 'boss' && e.parent.phase < 2) {
+        e.parent.phase = 2;
+        e.parent.barrageTimer = 1.2;
+        showBanner('BOSS PHASE 2', e.parent.name, 'Shield down — rotating cannons and mortar barrages!');
+        sfx.play('bossAlarm', 0.7);
+      } else if (shieldDown) {
+        setStatus(e.parent.name + ' shield is down — full damage now!');
+      }
+    }
     e.cannons.forEach(function (cn) { cn.group.visible = false; cn.flash.visible = false; cn.charge.visible = false; cn.state = 'wait'; });
     e.group.children.forEach(function (child) { if (child.isSprite) child.visible = false; });
     var center = enemyCenter(e);
@@ -4238,12 +4834,18 @@
       part.angVel.set(rr(-2.4, 2.4), rr(-1.4, 1.4), rr(-2.4, 2.4));
     });
     e.label.style.display = 'none';
-    var droppedCoins = e.kind !== 'boss' ? dropCoins(e) : 0;
-    if (castleHp > 0 && castleHp < CASTLE_MAX_HP) {
+    var droppedCoins = e.kind !== 'boss' ? dropCoins(e, bonusCoins) : 0;
+    if (closeKill && bonusCoins > 0) {
+      spawnDamageNum(enemyCenter(e).add(new THREE.Vector3(0, 2.6, 0)),
+        'CLOSE KILL +' + bonusCoins + ' coins', '#ffd23e', false);
+    }
+    if (castleHp > 0 && castleHp < CASTLE_MAX_HP &&
+        ['checkpost', 'tower', 'boss', 'shielded', 'mortar'].indexOf(e.kind) >= 0) {
       castleHp = Math.min(CASTLE_MAX_HP, castleHp + 20);
       spawnDamageNum(castle.position.clone().add(new THREE.Vector3(0, 8.6, 0)), '+20 HP', '#8ae08a', false);
     }
-    setStatus(e.name + ' destroyed! +' + e.scoreValue + ' pts' +
+    setStatus(e.name + ' destroyed! +' + Math.round(e.scoreValue * mult) + ' pts' +
+      (mult > 1 ? ' (streak x' + mult.toFixed(2).replace(/0$/, '') + ')' : '') +
       (e.kind === 'boss' ? ' — walk to the treasure chest and open it!' :
         droppedCoins ? ' — coins on the road, walk over them to collect!' :
         e.kind === 'checkpost' ? ' — road clear!' : ''));
@@ -4260,6 +4862,7 @@
         projectiles.splice(i, 1);
       }
     }
+    clearMortarShells();
     spawnChest(e);
     showBanner('BOSS DESTROYED', 'A treasure chest appeared!',
       'A treasure chest waits on the road beyond the wreckage.');
@@ -4269,36 +4872,85 @@
     sfx.play('stageClear', 0.8);
   }
   function damageEnemy(e, dmg, hitPos, isRocket) {
-    if (!e.alive) return;
-    if (!isRocket) sfx.play('hit', 0.7);
+    if (!e.alive || e.dormant) return;
+    var shieldedHit = !!e.shielded;
+    if (shieldedHit) {
+      dmg = Math.max(1, Math.round(dmg * 0.12));
+      sfx.play('shieldHit', 0.8);
+      if (e.shield) e.shield.mesh.material.opacity = 0.42;
+    } else if (!isRocket) sfx.play('hit', 0.7);
+    streakPoints = Math.min(64, streakPoints + (isRocket ? 3 : 1));
+    streakTimer = 2.6 + runUpgrades.streak * 1.3;
     e.hp -= dmg;
     score += isRocket ? 25 : Math.max(3, Math.round(dmg * 0.5));
     burst(hitPos, [0xffd23e, 0xf28c28, 0xffffff], isRocket ? 20 : dmg < 14 ? 5 : 9,
       isRocket ? 7 : 5.5, 0.24, 0.55, 8, false);
     if (isRocket) burst(hitPos, [0x6e5a48, 0x8a7a68], 10, 2.2, 2.0, 1.3, -1, true);
     spawnDamageNum(hitPos.clone().add(new THREE.Vector3(rr(-0.5, 0.5), 1.1, 0)),
-      '-' + dmg, isRocket ? '#ffb84d' : '#fff3b0', isRocket);
+      shieldedHit ? 'SHIELDED -' + dmg : '-' + dmg,
+      shieldedHit ? '#7ae0f8' : isRocket ? '#ffb84d' : '#fff3b0', isRocket);
     if (e.hp <= 0) killEnemy(e);
     else {
+      if (e.kind === 'boss' && e.phase < 2 && !e.shielded && e.hp <= e.maxHp * 0.65) {
+        e.phase = 2;
+        e.barrageTimer = 1.0;
+        spawnDamageNum(enemyCenter(e).add(new THREE.Vector3(0, 4.5, 0)), 'PHASE 2!', '#ffb84d', true);
+        showBanner('BOSS PHASE 2', e.name, 'Rotating cannons and mortar barrages — keep moving!');
+        sfx.play('bossAlarm', 0.7);
+      }
       if (e.kind === 'boss' && !e.enraged && e.hp <= e.maxHp * (0.35 + e.stage * 0.04)) {
         e.enraged = true;
+        e.phase = 3;
+        e.barrageTimer = Math.min(e.barrageTimer, 0.7);
         spawnDamageNum(enemyCenter(e).add(new THREE.Vector3(0, 4.5, 0)), 'BOSS ENRAGED!', '#ff7a6a', true);
-        setStatus(e.name + ' is enraged — faster bursts and volleys!');
+        setStatus(e.name + ' is enraged — sapper wave incoming!');
+        showBanner('BOSS ENRAGED', e.name, 'Faster volleys and a sapper wave — shoot the sappers first!');
         sfx.play('enraged');
         burst(enemyCenter(e), [0xff5a2e, 0xffd23e], 24, 6, 0.3, 0.8, 7, false);
+        enemies.forEach(function (w) {
+          if (w.wave && w.parent === e && w.alive && w.dormant) {
+            w.dormant = false;
+            w.sapperState = 'run';
+            w.group.visible = true;
+            burst(w.group.position.clone().add(new THREE.Vector3(0, 1.4, 0)),
+              [0xff5a2e, 0xffd23e], 14, 5, 0.3, 0.7, 7, false);
+          }
+        });
       }
       updateHud();
     }
   }
-  function damageCastle(rawDmg, hitPos) {
+  function damageCastle(rawDmg, hitPos, opts) {
     if (gameOver || paused) return;
-    sfx.play('castleHit');
+    opts = opts || {};
+    if (!opts.quiet) sfx.play('castleHit');
     var dmg = Math.max(1, Math.round(rawDmg * (1 - armorReduction())));
     castleHp -= dmg;
-    vignetteLevel = 0.85;
-    shake = Math.max(shake, reducedMotion ? 0.03 : 0.16);
-    burst(hitPos, [0xffd23e, 0xf28c28, 0xe03a2e], 12, 5.5, 0.26, 0.6, 8, false);
-    spawnDamageNum(hitPos.clone().add(new THREE.Vector3(0, 1.4, 0)), '-' + dmg + ' HP', '#ff9a8a', false);
+    stageDamageTaken = true;
+    streakPoints = Math.max(0, streakPoints - 6);
+    vignetteLevel = opts.quiet ? Math.max(vignetteLevel, 0.45) : 0.85;
+    shake = Math.max(shake, reducedMotion ? 0.03 : opts.quiet ? 0.05 : 0.16);
+    burst(hitPos, [0xffd23e, 0xf28c28, 0xe03a2e], opts.quiet ? 5 : 12, 5.5, 0.26, 0.6, 8, false);
+    if (!opts.quiet) {
+      spawnDamageNum(hitPos.clone().add(new THREE.Vector3(0, 1.4, 0)), '-' + dmg + ' HP', '#ff9a8a', false);
+    }
+    var legChance = opts.legChance != null ? opts.legChance : 0.2;
+    if (Math.random() < legChance) {
+      var legIdx = opts.legIndex != null ? opts.legIndex :
+        [0, 1, 0, 1, 2, 3][Math.floor(Math.random() * 6)];
+      var wasSound = legHealth[legIdx] >= 62;
+      legHealth[legIdx] = Math.max(8, legHealth[legIdx] - (opts.legDamage || rawDmg * 0.55));
+      var leg = castleLegs[legIdx];
+      var footWorld = castle.localToWorld(leg.foot.position.clone().add(new THREE.Vector3(0, 0.8, 0)));
+      burst(footWorld, [0x5a4a3a, 0xf28c28, 0xffd23e], 10, 3.4, 0.3, 0.8, 6, false);
+      burst(footWorld, [0x5a4a3a], 4, 1.4, 1.7, 1.2, -0.8, true);
+      if (!opts.quiet) sfx.play('legHit');
+      if (wasSound && legHealth[legIdx] < 62) {
+        spawnDamageNum(footWorld.clone().add(new THREE.Vector3(0, 2.2, 0)), 'LEG DAMAGED — LIMPING!', '#ff9a8a', true);
+        setStatus('A castle leg is damaged — it limps and walks slower. Repair legs in the workshop!');
+      }
+      scheduleSave();
+    }
     if (castleHp <= 0) {
       castleHp = 0;
       gameOver = true;
@@ -4323,23 +4975,35 @@
   }
 
   function pickTarget() {
-    // aim at the nearest enemy ahead in this stage, so guards are cleared
-    // in road order; a checkpost blocking the road always takes priority
+    // Target priority forces decisions: closing sappers first, then repair
+    // drones, then shield generators, then mortars, then the road blocker.
     var best = null, bestScore = Infinity;
     enemies.forEach(function (e) {
-      if (!e.alive || !e.active) return;
+      if (!e.alive || !e.active || e.dormant) return;
       var fd = forwardDistTo(e.t);
       var dist = castle.position.distanceTo(e.group.position);
-      if (fd < -6 || fd > 44 || dist > ROCKET_RANGE + 6) return;
-      var s = fd < 0 ? 60 - fd : fd;
-      if (blockedBy === e) s = -100;
-      if (s < bestScore) { bestScore = s; best = e; }
+      var ahead = e.group.position.clone().sub(castle.position).dot(currentFrame.tan);
+      if (e.kind === 'sapper') {
+        if (dist > 42) return;
+        var ss = -300 + dist;
+        if (ss < bestScore) { bestScore = ss; best = e; }
+        return;
+      }
+      if (ahead < -8 || ahead > 48 || dist > ROCKET_RANGE + 8) return;
+      var score;
+      if (e.kind === 'drone') score = -220 + dist * 0.6;
+      else if (e.kind === 'generator' && e.parent && e.parent.shielded) score = -170 + dist * 0.6;
+      else if (e.kind === 'mortar') score = -90 + Math.max(0, ahead);
+      else if (blockedBy === e) score = e.shielded ? 40 : -60;
+      else score = ahead < 0 ? 70 - ahead : ahead;
+      if (e.shielded && e.kind !== 'generator') score += 55;
+      if (score < bestScore) { bestScore = score; best = e; }
     });
     return best;
   }
   function aimPointFor(e) {
     var c = enemyCenter(e);
-    c.y += e.kind === 'checkpost' ? 0.4 : -0.4;
+    c.y += e.kind === 'checkpost' || e.kind === 'shielded' ? 0.4 : e.kind === 'tower' || e.kind === 'boss' ? -0.4 : 0;
     return c;
   }
   function muzzleWorld(yawGroup, x, y, z) {
@@ -4347,7 +5011,20 @@
     return yawGroup.localToWorld(new THREE.Vector3(x, y, z));
   }
   function fireGun() {
+    if (overheated > 0) return;
     gunTimer = gunCd();
+    var heatGain = (equippedGun === 'turret' ? 6.5 : equippedGun === 'machine' ? 4.0 : 2.45) *
+      Math.pow(0.88, runUpgrades.coolant);
+    gunHeat = Math.min(100, gunHeat + heatGain);
+    if (gunHeat >= 100) {
+      overheated = 2.6;
+      sfx.play('overheat');
+      spawnDamageNum(castle.position.clone().add(new THREE.Vector3(0, 9.4, 0)),
+        'OVERHEATED!', '#ff7a6a', true);
+      setStatus('Gun overheated — feather the trigger! Rockets still work.');
+      burst(castle.position.clone().add(new THREE.Vector3(0, 7.6, 0)),
+        [0xd8d2c8, 0xffffff], 12, 2.2, 1.7, 1.2, -0.8, true);
+    }
     gunShotIndex++;
     var def = weaponDef(equippedGun);
     gunRecoil = equippedGun === 'turret' ? 1 : equippedGun === 'machine' ? 0.55 : 0.32;
@@ -4430,8 +5107,22 @@
     e.hp = e.maxHp;
     e.alive = true;
     e.enraged = false;
+    e.phase = 1;
+    e.dormant = !!e.def.wave;
+    e.sapperState = 'wait';
+    e.beepTimer = 0;
+    e.mortarTimer = 2.2 + Math.random() * 2.4;
+    e.barrageTimer = 3;
+    e.healTarget = null;
     e.collapse = 0;
-    e.group.visible = true;
+    e.group.position.copy(e.spawnPos);
+    e.group.rotation.set(0, e.spawnYaw, 0);
+    e.group.visible = !e.dormant;
+    if (e.core) e.core.visible = true;
+    if (e.ring) e.ring.visible = true;
+    if (e.rotors) e.rotors.forEach(function (r) { r.visible = true; });
+    if (e.warn) e.warn.visible = false;
+    if (e.beam) e.beam.visible = false;
     e.group.children.forEach(function (child) { if (child.isSprite) child.visible = true; });
     e.cannons.forEach(function (cn, ci) {
       cn.group.visible = true;
@@ -4455,6 +5146,7 @@
     });
   }
   function clearCombatFx() {
+    clearMortarShells();
     projectiles.forEach(function (pr) { scene.remove(pr.mesh); });
     projectiles = [];
     particles.forEach(function (pt) { scene.remove(pt.mesh); });
@@ -4463,7 +5155,7 @@
     damageNums = [];
   }
   function hideOverlays() {
-    ['stageComplete', 'victory', 'gameOver', 'chestReward', 'upgradeShop', 'resetSave'].forEach(function (id) {
+    ['stageComplete', 'victory', 'gameOver', 'chestReward', 'upgradeShop', 'resetSave', 'cardChoice'].forEach(function (id) {
       document.getElementById(id).classList.remove('show');
     });
   }
@@ -4485,6 +5177,12 @@
     stageStartDestroyed = totalDestroyed;
     gameOver = false; paused = false; bossAnnounced = false; blockedBy = null; blockedDist = Infinity;
     gunTimer = 0; rocketTimer = 0;
+    gunHeat = 0; overheated = 0; streakPoints = 0; streakTimer = 0;
+    stageDamageTaken = false;
+    themePursuer(stageIdx);
+    pursuerGroup.visible = true;
+    pursuerU = STAGE_DEFS[stageIdx].start - 68 / curveLen;
+    pursuerGap = 68; pursuerDmgAcc = 0; pursuerGrace = 7;
     gatlingSpin = 0; equipPop = 0;
     gunFlash.visible = false; rocketFlash.visible = false;
     refreshWeaponVisuals();
@@ -4493,8 +5191,9 @@
     enemies.forEach(function (e, idx) {
       e.active = e.stage === stageIdx;
       if (e.active) resetEnemy(e, idx);
-      else { e.group.visible = false; e.label.style.display = 'none'; }
+      else { e.group.visible = false; e.label.style.display = 'none'; hideEnemyExtras(e); }
     });
+    enemies.forEach(function (e) { refreshShield(e); });
     if (teleport) {
       u = STAGE_DEFS[stageIdx].start;
       speed = 0; camInit = false;
@@ -4527,6 +5226,7 @@
     activateStage(0, true);
   }
   function selectStage(stageIdx) {
+    if (pendingCardStage !== null) return;
     if (stageIdx === currentStage && !paused && !gameOver) return;
     activateStage(stageIdx, true);
   }
@@ -4534,7 +5234,10 @@
     var stageIdx = currentStage;
     var st = STAGE_DEFS[stageIdx];
     var perfect = destroyedStage >= stageEnemyCount(stageIdx);
-    var bonus = 300 + (perfect ? 200 : 0);
+    var noDamage = !stageDamageTaken;
+    var bonus = 300 + (perfect ? 200 : 0) + (noDamage ? 250 : 0);
+    var coinBonus = noDamage ? 40 + stageIdx * 15 : 0;
+    if (coinBonus) { coinsBalance += coinBonus; totalCoinsCollected += coinBonus; }
     score += bonus;
     completedStages[stageIdx] = true;
     paused = true;
@@ -4546,7 +5249,8 @@
     burst(castle.position.clone().add(new THREE.Vector3(0, 8.5, 0)),
       [0xffd23e, 0xe86a8a, 0x7ac74f], 26, 6, 0.3, 1.2, 6, false);
     document.getElementById('stageCompleteKicker').textContent =
-      'STAGE ' + (stageIdx + 1) + ' / 5 CLEAR' + (perfect ? ' · PERFECT!' : '');
+      'STAGE ' + (stageIdx + 1) + ' / 5 CLEAR' + (perfect ? ' · PERFECT!' : '') +
+      (noDamage ? ' · NO DAMAGE +' + coinBonus + ' COINS!' : '');
     document.getElementById('stageCompleteTitle').textContent = st.name + ' complete!';
     document.getElementById('stageCompleteText').textContent = perfect
       ? 'Boss defeated and every enemy destroyed — perfect clear! The castle is repaired for ' + STAGE_DEFS[stageIdx + 1].name + '.'
@@ -4573,7 +5277,9 @@
     paused = true;
     sfx.play('victory');
     completedStages[4] = true;
-    score += 500;
+    var noDamage = !stageDamageTaken;
+    if (noDamage) { coinsBalance += 100; totalCoinsCollected += 100; }
+    score += 500 + (noDamage ? 250 : 0);
     clearCombatFx();
     var mins = Math.floor(campaignTime / 60);
     var secs = Math.floor(campaignTime % 60);
@@ -4582,7 +5288,8 @@
       'All five bosses defeated, ' + techCount() + '/5 boss tech installed, and ' +
       totalCoinsCollected + ' coins collected along the road!';
     document.getElementById('vicScore').textContent = score;
-    document.getElementById('vicEnemies').textContent = totalDestroyed + '/' + enemies.length;
+    document.getElementById('vicEnemies').textContent = totalDestroyed + '/' +
+      enemies.filter(function (e) { return !e.wave; }).length;
     document.getElementById('vicTime').textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
     document.getElementById('victory').classList.add('show');
     setStatus('Victory! All five bosses have fallen. Total score ' + score + '.');
@@ -4597,9 +5304,13 @@
     var gf = Math.max(0, gunTimer / gunCd()), rf = Math.max(0, rocketTimer / rocketCd());
     fireBtn.style.setProperty('--cd', (gf * 100) + '%');
     rocketBtn.style.setProperty('--cd', (rf * 100) + '%');
-    fireBtn.classList.toggle('ready', gunTimer <= 0 && !gameOver && !paused);
+    fireBtn.classList.toggle('ready', gunTimer <= 0 && overheated <= 0 && !gameOver && !paused);
     rocketBtn.classList.toggle('ready', rocketTimer <= 0 && !gameOver && !paused);
-    fireReadyEl.textContent = gunTimer <= 0 ? 'READY' : gunTimer.toFixed(1) + 's';
+    fireReadyEl.textContent = overheated > 0 ? 'OVERHEATED ' + overheated.toFixed(1) + 's' :
+      gunHeat > 72 ? 'HOT!' : gunTimer <= 0 ? 'READY' : gunTimer.toFixed(1) + 's';
+    var heatFill = document.getElementById('heatFill');
+    if (heatFill) heatFill.style.width = gunHeat.toFixed(0) + '%';
+    fireBtn.classList.toggle('overheated', overheated > 0);
     rocketReadyEl.textContent = rocketTimer <= 0 ? 'READY' : rocketTimer.toFixed(1) + 's';
   }
 
@@ -4667,6 +5378,297 @@
     cn.timer = enemyNextInterval(e, cn, dist);
   }
 
+
+  function spawnMortarShell(owner, targetPos, dmg, delay) {
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(4.3, 0.16, 8, 40),
+      new THREE.MeshBasicMaterial({ color: 0xe03a2e, transparent: true, opacity: 0.95, fog: false }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.copy(targetPos).add(new THREE.Vector3(0, 0.24, 0));
+    scene.add(ring);
+    var disc = new THREE.Mesh(new THREE.CircleGeometry(4.3, 36),
+      new THREE.MeshBasicMaterial({ color: 0xe03a2e, transparent: true, opacity: 0.22, fog: false, depthWrite: false }));
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.copy(targetPos).add(new THREE.Vector3(0, 0.2, 0));
+    scene.add(disc);
+    var shell = new THREE.Group();
+    blob(0.42, 0x2a2a30, 0, 0, 0, shell, { flat: true, cast: false });
+    cone(0.2, 0.55, 8, 0xe03a2e, 0, 0.55, 0, shell, { cast: false });
+    glowSprite(0xff7a2e, 1.7, 0.9, 0, 0, 0, shell);
+    shell.position.copy(targetPos).add(new THREE.Vector3(0, 17, 0));
+    shell.visible = false;
+    scene.add(shell);
+    mortarShells.push({ owner: owner, target: targetPos.clone(), dmg: dmg,
+      timer: delay, total: delay, ring: ring, disc: disc, shell: shell });
+    sfx.play('mortarLaunch', 0.8);
+  }
+  function updateMiniHud() {
+    var st = document.getElementById('streakText');
+    if (st) {
+      var txt = '\u2605 x' + streakMult().toFixed(2).replace(/\.?0+$/, '');
+      if (st.textContent !== txt) st.textContent = txt;
+      st.className = streakMult() >= 2 ? 'hot' : '';
+    }
+    var pu = document.getElementById('pursuerText');
+    if (pu) {
+      var gapTxt = pursuerGap > 900 ? '\u2014' : Math.max(0, Math.round(pursuerGap)) + 'm';
+      var ptxt = PURSUERS[currentStage].name + ' ' + gapTxt;
+      if (pu.textContent !== ptxt) pu.textContent = ptxt;
+      pu.className = pursuerGap < 26 ? 'warn' : '';
+    }
+    var lg = document.getElementById('legText');
+    if (lg) {
+      var ltxt = 'Legs ' + legPercent() + '%';
+      if (lg.textContent !== ltxt) lg.textContent = ltxt;
+      lg.className = legPercent() < 68 ? 'warn' : '';
+    }
+  }
+  function explodeSapper(e) {
+    e.alive = false;
+    e.group.visible = false;
+    e.label.style.display = 'none';
+    hideEnemyExtras(e);
+    if (!e.wave) { destroyedStage++; totalDestroyed++; }
+    var center = e.group.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+    burst(center, [0xffd23e, 0xf28c28, 0xe03a2e], 36, 9, 0.36, 0.9, 9, false);
+    burst(center, [0x5a4a3a], 12, 2.6, 2.4, 1.6, -1.2, true);
+    flashLight.position.copy(center);
+    flashLight.intensity = 55;
+    shake = Math.max(shake, reducedMotion ? 0.06 : 0.4);
+    sfx.play('explosion', 1);
+    spawnDamageNum(center.clone().add(new THREE.Vector3(0, 2.4, 0)), 'SAPPER HIT!', '#ff7a6a', true);
+    damageCastle(e.def.dmg || 34, castle.position.clone().add(new THREE.Vector3(0, 1.6, 0)),
+      { legChance: 1, legDamage: 24 + e.stage * 3 });
+    updateHud();
+    saveGame(true);
+  }
+  function updateSpecials(dt) {
+    var live = !paused && !gameOver;
+    // gun heat: feather the trigger or lock out
+    if (live) {
+      if (overheated > 0) {
+        overheated = Math.max(0, overheated - dt);
+        gunHeat = Math.max(30, gunHeat - dt * 27);
+        if (overheated === 0) setStatus('Gun cooled — ready!');
+      } else {
+        var decay = (firing.gun ? 8 : 30) * (1 + runUpgrades.coolant * 0.4);
+        gunHeat = Math.max(0, gunHeat - decay * dt);
+        if (gunHeat > 72) {
+          heatWarnTimer -= dt;
+          if (heatWarnTimer <= 0) { heatWarnTimer = 0.45; sfx.play('heatWarn', 0.7); }
+          if (Math.random() < dt * 7) {
+            burst(castle.position.clone().add(new THREE.Vector3(0, 7.8, 0)),
+              [0xd8d2c8], 1, 1.2, 1.3, 0.9, -0.8, true);
+          }
+        }
+      }
+      // streak decay
+      if (streakTimer > 0) streakTimer -= dt;
+      else if (streakPoints > 0) {
+        streakPoints = Math.max(0, streakPoints - dt * 13 / (1 + runUpgrades.streak * 0.7));
+      }
+    }
+    // seasonal pursuer
+    var bossFight = false;
+    enemies.forEach(function (e) {
+      if (e.kind === 'boss' && e.alive && e.active &&
+          castle.position.distanceTo(e.group.position) < 48) bossFight = true;
+    });
+    pursuerGap = -forwardDistTo(pursuerU);
+    if (live && chestState === 'hidden') {
+      if (pursuerGrace > 0) {
+        pursuerGrace -= dt;
+      } else if (bossFight) {
+        if (pursuerGap < 36) pursuerU -= Math.min(36 - pursuerGap, 5 * dt) / curveLen;
+      } else {
+        var pSpeed = 2.55 + currentStage * 0.32;
+        if (pursuerGap > 72) pSpeed += Math.min(2.2, (pursuerGap - 72) * 0.05);
+        if (pursuerGap < 20) pSpeed *= 0.82;
+        pursuerU += pSpeed * dt / curveLen;
+        pursuerGap = -forwardDistTo(pursuerU);
+        if (pursuerGap < 4.6) { pursuerU = u - 4.6 / curveLen; pursuerGap = 4.6; }
+      }
+      if (pursuerGap < 9 && !bossFight) {
+        pursuerDmgAcc += (5 + currentStage * 1.6) * dt;
+        pursuerWarnTimer -= dt;
+        if (pursuerWarnTimer <= 0) { pursuerWarnTimer = 1.1; sfx.play('pursuerWarn', 0.9); }
+        vignetteLevel = Math.max(vignetteLevel, 0.5);
+        if (pursuerDmgAcc >= 4) {
+          var acc = pursuerDmgAcc; pursuerDmgAcc = 0;
+          spawnDamageNum(castle.position.clone().add(new THREE.Vector3(0, 8.8, 0)),
+            PURSUERS[currentStage].name.toUpperCase() + '!', '#ff9a8a', false);
+          damageCastle(acc, castle.position.clone().add(new THREE.Vector3(0, 2.4, 0)),
+            { quiet: true, legChance: 0.55, legDamage: 2.4 });
+        }
+      } else {
+        pursuerDmgAcc = 0;
+      }
+    }
+    var pf = frameAt(pursuerU);
+    pursuerGroup.position.set(pf.p.x, bridgeBump(pursuerU), pf.p.z);
+    pursuerGroup.rotation.y = pf.yaw;
+    pursuerGroup.visible = pursuerGap < 95;
+    pursuerParts.forEach(function (part) {
+      part.obj.position.y = part.baseY + Math.sin(elapsed * 2.6 + part.phase) * 0.35;
+      if (!part.wall) part.obj.rotation.y = elapsed * 0.7 + part.phase;
+    });
+    if (live && pursuerGap < 60 && Math.random() < dt * 9) {
+      var pp = pursuerGroup.position.clone().add(new THREE.Vector3(rr(-7, 7), rr(0.5, 6.5), rr(-1, 1)));
+      spawnParticle(pp, new THREE.Vector3(rr(-1, 1), rr(0.4, 1.6), rr(-1, 1)),
+        pick([PURSUERS[currentStage].color, PURSUERS[currentStage].accent]),
+        rr(0.5, 1.1), rr(0.6, 1.1), -0.6, true);
+    }
+    // damaged-leg smoke
+    if (live && Math.random() < dt * 2.4) {
+      var worst = 0;
+      legHealth.forEach(function (h, i) { if (h < legHealth[worst]) worst = i; });
+      if (legHealth[worst] < 62) {
+        var fw = castle.localToWorld(castleLegs[worst].foot.position.clone().add(new THREE.Vector3(0, 1, 0)));
+        spawnParticle(fw, new THREE.Vector3(rr(-0.3, 0.3), rr(0.8, 1.5), rr(-0.3, 0.3)),
+          0x5a4a3a, rr(0.9, 1.5), rr(0.8, 1.3), -0.8, true);
+      }
+    }
+    // mortar shells (telegraph -> fall -> splash)
+    for (var si = mortarShells.length - 1; si >= 0; si--) {
+      var sh = mortarShells[si];
+      if (live) sh.timer -= dt;
+      var k = Math.max(0, sh.timer / sh.total);
+      var pulse = 1 + Math.sin(elapsed * 14) * 0.05;
+      sh.ring.scale.set(pulse, pulse, 1);
+      sh.disc.material.opacity = 0.16 + (1 - k) * 0.3;
+      if (sh.timer < 0.5) {
+        sh.shell.visible = true;
+        var fall = Math.max(0, sh.timer / 0.5);
+        sh.shell.position.copy(sh.target).add(new THREE.Vector3(0, fall * fall * 17, 0));
+        sh.shell.rotation.x = Math.PI;
+      }
+      if (live && sh.timer <= 0) {
+        burst(sh.target.clone().add(new THREE.Vector3(0, 0.8, 0)),
+          [0xffd23e, 0xf28c28, 0xe03a2e], 30, 8.5, 0.36, 0.85, 9, false);
+        burst(sh.target.clone().add(new THREE.Vector3(0, 1, 0)), [0x5a4a3a], 10, 2.4, 2.2, 1.5, -1.1, true);
+        flashLight.position.copy(sh.target).add(new THREE.Vector3(0, 2, 0));
+        flashLight.intensity = Math.max(flashLight.intensity, 44);
+        shake = Math.max(shake, reducedMotion ? 0.04 : 0.26);
+        sfx.play('explosion', 0.9);
+        var cDist = castle.position.distanceTo(sh.target);
+        if (cDist < 4.6) {
+          damageCastle(sh.dmg * (1 - cDist / 7), castle.position.clone().add(new THREE.Vector3(0, 2, 0)),
+            { legChance: 0.8, legDamage: 13 + currentStage * 2 });
+        } else {
+          spawnDamageNum(sh.target.clone().add(new THREE.Vector3(0, 2, 0)), 'MISSED!', '#8ae08a', false);
+        }
+        scene.remove(sh.ring); scene.remove(sh.disc); scene.remove(sh.shell);
+        mortarShells.splice(si, 1);
+      }
+    }
+    enemies.forEach(function (e) {
+      if (!e.alive || !e.active || e.dormant) return;
+      var dist = castle.position.distanceTo(e.group.position);
+      var ahead = e.group.position.clone().sub(castle.position).dot(currentFrame.tan);
+      if (e.shield && e.shielded) {
+        e.shield.mesh.material.opacity += (0.2 + Math.sin(elapsed * 5) * 0.05 - e.shield.mesh.material.opacity) * Math.min(1, dt * 6);
+        e.shield.rim.rotation.z = elapsed * 0.9;
+      }
+      if (e.kind === 'generator') {
+        if (e.core) { e.core.rotation.y = elapsed * 2.2; e.core.position.y = 3.55 + Math.sin(elapsed * 3.4) * 0.14; }
+        if (e.ring) { e.ring.rotation.z = elapsed * 1.8; e.ring.rotation.x = Math.PI / 2.4 + Math.sin(elapsed * 2) * 0.3; }
+        if (e.beam && e.parent) e.beam.material.opacity = 0.45 + Math.sin(elapsed * 7) * 0.25;
+      }
+      if (!live) return;
+      if (e.kind === 'sapper') {
+        if (e.sapperState === 'wait' && dist < 45 && ahead > -6) {
+          e.sapperState = 'run';
+          setStatus('Sapper rushing your legs — shoot it first!');
+          sfx.play('sapperBeep', 1, 0.4);
+        }
+        if (e.sapperState === 'run') {
+          var toCastle = castle.position.clone().sub(e.group.position); toCastle.y = 0;
+          var dLen = Math.max(toCastle.length(), 0.001);
+          toCastle.normalize();
+          var sapSpeed = 5.0 + e.stage * 0.45;
+          e.group.position.addScaledVector(toCastle, sapSpeed * dt);
+          e.group.position.y = Math.abs(Math.sin(elapsed * 13 + e.t * 90)) * 0.16 + bridgeBump(u);
+          e.group.rotation.y = Math.atan2(toCastle.x, toCastle.z);
+          e.group.rotation.z = Math.sin(elapsed * 13 + e.t * 90) * 0.07;
+          var urgency = Math.max(0, 1 - dist / 42);
+          if (e.warn) e.warn.visible = Math.sin(elapsed * (6 + urgency * 18)) > -0.2;
+          if (e.bomb) {
+            var bs = 1 + Math.sin(elapsed * (8 + urgency * 20)) * 0.13;
+            e.bomb.scale.set(bs, bs, bs);
+            e.bomb.material.emissiveIntensity = 0.35 + urgency * 1.5;
+          }
+          e.beepTimer -= dt;
+          if (e.beepTimer <= 0 && dist < 40) {
+            e.beepTimer = Math.max(0.16, 0.75 - urgency * 0.55);
+            sfx.play('sapperBeep', Math.max(0.3, 1 - dist / 48), urgency);
+          }
+          if (dist < 3.6) explodeSapper(e);
+        }
+      } else if (e.kind === 'mortar') {
+        if (e.tube) e.tube.rotation.y = Math.sin(elapsed * 0.8 + e.t * 60) * 0.35;
+        e.mortarTimer -= dt;
+        if (e.mortarTimer <= 0 && dist < 54 && ahead > -6) {
+          e.mortarTimer = Math.max(2.4, 3.7 - e.stage * 0.28) * (0.85 + Math.random() * 0.4);
+          var delay = 1.3 - e.stage * 0.05;
+          var target = castle.position.clone()
+            .addScaledVector(currentFrame.tan, speed * delay * 0.72)
+            .addScaledVector(currentFrame.right, rr(-1.3, 1.3));
+          target.y = bridgeBump(u);
+          spawnMortarShell(e, target, e.def.dmg || 24, delay);
+          setStatus('Mortar shell incoming — move out of the red circle!');
+        }
+      } else if (e.kind === 'drone') {
+        if (e.rotors) e.rotors.forEach(function (r, ri) { r.rotation.y += dt * (ri % 2 ? -34 : 34); });
+        var best = null, bestFrac = 0.999;
+        enemies.forEach(function (o) {
+          if (!o.alive || !o.active || o.dormant || o === e) return;
+          if (o.kind === 'drone' || o.kind === 'sapper' || o.kind === 'generator') return;
+          if (o.hp >= o.maxHp) return;
+          if (e.group.position.distanceTo(o.group.position) > 46) return;
+          var frac = o.hp / o.maxHp;
+          if (frac < bestFrac) { bestFrac = frac; best = o; }
+        });
+        e.healTarget = best;
+        var anchor = best ? best.group.position.clone().add(new THREE.Vector3(5.5, 6.6, -4))
+          : e.spawnPos.clone();
+        var toAnchor = anchor.sub(e.group.position);
+        if (toAnchor.length() > 0.4) {
+          e.group.position.addScaledVector(toAnchor.normalize(), Math.min(toAnchor.length(), 3.4 * dt));
+        }
+        e.group.position.y += Math.sin(elapsed * 3.1 + e.t * 80) * dt * 0.7;
+        e.aimY = e.group.position.y;
+        e.group.lookAt(castle.position.x, e.group.position.y, castle.position.z);
+        if (best && e.beam) {
+          poseBeam(e.beam, e.group.position.clone().add(new THREE.Vector3(0, -0.5, 0)), enemyCenter(best));
+          e.beam.visible = true;
+          e.beam.material.opacity = 0.5 + Math.sin(elapsed * 9) * 0.28;
+          var healRate = (8 + e.stage * 2.5) * (best.kind === 'boss' ? 0.5 : 1);
+          best.hp = Math.min(best.maxHp, best.hp + healRate * dt);
+          if (Math.random() < dt * 5) {
+            spawnParticle(enemyCenter(best).add(new THREE.Vector3(rr(-1.4, 1.4), rr(-1, 1.6), rr(-1.4, 1.4))),
+              new THREE.Vector3(0, rr(1, 2), 0), 0x53e88a, 0.3, 0.7, -1.4, false);
+          }
+        } else if (e.beam) {
+          e.beam.visible = false;
+        }
+      } else if (e.kind === 'boss' && e.phase >= 2) {
+        e.barrageTimer -= dt;
+        if (e.barrageTimer <= 0 && dist < 54) {
+          e.barrageTimer = (e.enraged ? 3.1 : 4.3) - e.stage * 0.18;
+          var bDelay = 1.2;
+          [-5.5, 0, 5.5].forEach(function (off, oi) {
+            var bt = castle.position.clone()
+              .addScaledVector(currentFrame.tan, speed * bDelay * 0.7 + (oi - 1) * 2.2)
+              .addScaledVector(currentFrame.right, off + rr(-0.8, 0.8));
+            bt.y = bridgeBump(u);
+            spawnMortarShell(e, bt, e.def.mortarDmg || 18, bDelay + oi * 0.16);
+          });
+          setStatus(e.name + ' mortar barrage — keep moving!');
+        }
+      }
+    });
+    updateMiniHud();
+  }
+
   function updateCombat(dt) {
     if (shopOpen) { updateWeaponUi(); return; }
     if (!paused && !gameOver) campaignTime += dt;
@@ -4719,21 +5721,22 @@
       castle.position.clone().addScaledVector(currentFrame.tan, 30).add(new THREE.Vector3(0, 5.4, 0));
     gunYaw.lookAt(aimWorld);
     rocketYaw.lookAt(aimWorld);
-    if (!gameOver && !paused && chestState !== 'opening' && firing.gun && gunTimer <= 0) fireGun();
+    if (!gameOver && !paused && chestState !== 'opening' && firing.gun && gunTimer <= 0 && overheated <= 0) fireGun();
     if (!gameOver && !paused && chestState !== 'opening' && firing.rocket && rocketTimer <= 0) fireRocket();
     updateWeaponUi();
+    updateSpecials(dt);
 
     if (currentTarget && currentTarget.kind === 'boss' && !bossAnnounced) {
       bossAnnounced = true;
       showBanner('BOSS FIGHT', currentTarget.name,
-        'Destroy the fortress to open the finish gate!');
+        'Shoot the two cyan shield generators first, then the fortress!');
       sfx.play('bossAlarm');
     }
     // target marker + status
     if (currentTarget) {
       targetMarker.visible = true;
       targetMarker.position.copy(currentTarget.group.position);
-      var ms = currentTarget.kind === 'boss' ? 6.4 : currentTarget.kind === 'checkpost' ? 4.6 : 3.4;
+      var ms = currentTarget.kind === 'boss' ? 6.4 : currentTarget.kind === 'checkpost' || currentTarget.kind === 'shielded' ? 4.6 : currentTarget.radius + 1.1;
       var pulse = 1 + Math.sin(elapsed * 6) * 0.07;
       markerRing.scale.set(ms * pulse, ms * pulse, 1);
       markerDiamond.position.y = currentTarget.labelY + 0.75 + Math.sin(elapsed * 4.2) * 0.22;
@@ -4746,7 +5749,7 @@
       if (!blockedBy && !gameOver && !paused) {
         var nextCp = null, nextFd = Infinity;
         enemies.forEach(function (e) {
-          if (e.alive && e.active && (e.kind === 'checkpost' || e.kind === 'boss')) {
+          if (e.alive && e.active && (e.kind === 'checkpost' || e.kind === 'shielded' || e.kind === 'boss')) {
             var fd = forwardDistTo(e.t);
             if (fd > 0 && fd < nextFd) { nextFd = fd; nextCp = e; }
           }
@@ -4772,16 +5775,19 @@
           if (cn.flashTimer <= 0) cn.flash.visible = false;
         }
       });
-      if (!e.alive || !e.active || !e.cannons.length || gameOver || paused) return;
+      if (!e.alive || !e.active || e.dormant || !e.cannons.length || gameOver || paused) return;
       var dist = castle.position.distanceTo(e.group.position);
       var fd = forwardDistTo(e.t);
       var castleAim = castle.position.clone().add(new THREE.Vector3(0, 5.6, 0));
-      e.cannons.forEach(function (cn) {
+      e.cannons.forEach(function (cn, cnIdx) {
         if (dist >= cn.range || fd <= -8) {
           cn.charge.visible = false;
           return;
         }
         cn.group.lookAt(castleAim);
+        if (e.kind === 'boss' && e.phase >= 2) {
+          cn.group.rotation.y += Math.sin(elapsed * (e.enraged ? 2.6 : 1.8) + cnIdx * 2.1) * 0.16;
+        }
         if (cn.state === 'wait') {
           cn.timer -= dt;
           if (cn.timer <= 0) {
@@ -4879,27 +5885,25 @@
           hit = true;
         }
       } else if (pr.kind === 'rocket') {
-        // explode on contact with any enemy structure, not just the target:
-        // an unguided rocket that misses still splashes whatever it lands near
+        // explode on contact with the closest enemy structure, not just the
+        // target: an unguided rocket still splashes whatever it lands near
+        var bestRe = null, bestRd = Infinity;
         for (var ri = 0; ri < enemies.length; ri++) {
           var re = enemies[ri];
-          if (re.alive && re.active &&
-              pr.mesh.position.distanceTo(aimPointFor(re)) < re.radius) {
-            explodeRocket(pr, pr.mesh.position.clone());
-            hit = true;
-            break;
-          }
+          if (!re.alive || !re.active || re.dormant) continue;
+          var rd = pr.mesh.position.distanceTo(aimPointFor(re));
+          if (rd < re.radius && rd < bestRd) { bestRd = rd; bestRe = re; }
         }
-      } else { // gun tracer: first enemy it actually reaches takes the hit
+        if (bestRe) { explodeRocket(pr, pr.mesh.position.clone()); hit = true; }
+      } else { // gun tracer: closest enemy it actually reaches takes the hit
+        var bestGe = null, bestGd = Infinity;
         for (var gi2 = 0; gi2 < enemies.length; gi2++) {
           var ge = enemies[gi2];
-          if (ge.alive && ge.active &&
-              pr.mesh.position.distanceTo(aimPointFor(ge)) < ge.radius * 0.94) {
-            damageEnemy(ge, pr.damage, pr.mesh.position.clone(), false);
-            hit = true;
-            break;
-          }
+          if (!ge.alive || !ge.active || ge.dormant) continue;
+          var gd = pr.mesh.position.distanceTo(aimPointFor(ge));
+          if (gd < ge.radius * 0.94 && gd < bestGd) { bestGd = gd; bestGe = ge; }
         }
+        if (bestGe) { damageEnemy(bestGe, pr.damage, pr.mesh.position.clone(), false); hit = true; }
       }
       if (!hit && pr.mesh.position.y < 0.2) {
         if (pr.kind === 'rocket') {
@@ -4978,13 +5982,21 @@
 
     // enemy health labels
     enemies.forEach(function (e) {
-      if (!e.alive || !e.active || paused) { e.label.style.display = 'none'; return; }
-      var fd = forwardDistTo(e.t);
+      if (!e.alive || !e.active || e.dormant || paused) { e.label.style.display = 'none'; return; }
+      var ahead = e.group.position.clone().sub(castle.position).dot(currentFrame.tan);
       var dist = castle.position.distanceTo(e.group.position);
-      if (fd < -9 || fd > 72 || dist > 80) { e.label.style.display = 'none'; return; }
+      if (ahead < -10 || ahead > 74 || dist > 84) { e.label.style.display = 'none'; return; }
       e.labelFill.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
-      e.labelHp.textContent = Math.max(0, Math.ceil(e.hp)) + ' / ' + e.maxHp + ' HP';
-      projectToScreen(e.group.position.clone().add(new THREE.Vector3(0, e.labelY, 0)), e.label, 0);
+      var suffix = e.shielded ? ' \u00b7 SHIELDED' :
+        e.kind === 'generator' && e.parent && e.parent.shielded ? ' \u00b7 SHOOT ME' :
+        e.kind === 'drone' && e.healTarget ? ' \u00b7 HEALING' :
+        e.kind === 'sapper' && e.sapperState === 'run' ? ' \u00b7 INCOMING!' :
+        e.kind === 'boss' && e.enraged ? ' \u00b7 ENRAGED' :
+        e.kind === 'boss' && e.phase >= 2 ? ' \u00b7 PHASE 2' : '';
+      e.labelHp.textContent = Math.max(0, Math.ceil(e.hp)) + ' / ' + e.maxHp + ' HP' + suffix;
+      var labelPos = e.group.position.clone();
+      labelPos.y = (e.kind === 'drone' ? e.group.position.y + 2.2 : e.labelY);
+      projectToScreen(labelPos, e.label, 0);
     });
 
     // floating damage numbers
@@ -5087,6 +6099,7 @@
   document.getElementById('closeShopBtn').addEventListener('click', closeShop);
   document.getElementById('claimChestBtn').addEventListener('click', function () {
     document.getElementById('chestReward').classList.remove('show');
+    if (pendingCardStage !== null) { showCardChoice(pendingCardStage); return; }
     paused = false;
     showBanner('CHEST OPENED', 'The gate is open!', 'Through the finish gate!');
     setStatus('Chest claimed — the finish gate is open!');
@@ -5244,7 +6257,7 @@
       e.cannons.forEach(function (cn) { skipE.add(cn.group); });
       mergeStatic(e.group, skipE, function (obj, rel) {
         var c = new THREE.Vector3().setFromMatrixPosition(rel);
-        if (e.kind === 'checkpost' || e.kind === 'boss') return c.x < -1.7 ? 'L' : c.x > 1.7 ? 'R' : 'C';
+        if (e.kind === 'checkpost' || e.kind === 'shielded' || e.kind === 'boss') return c.x < -1.7 ? 'L' : c.x > 1.7 ? 'R' : 'C';
         return c.y < 4.4 ? 'base' : 'top';
       });
       e.parts = [];
@@ -5337,15 +6350,16 @@
       // The castle never leaves the path, so there is no steering.
       var target = 0;
       if (!paused && !gameOver && chestState !== 'opening') {
-        if (keys.forward && !keys.back) target = forwardSpeed;
-        else if (keys.back && !keys.forward) target = -backSpeed;
+        var walkFactor = legSpeedFactor() * (1 + runUpgrades.legs * 0.12);
+        if (keys.forward && !keys.back) target = forwardSpeed * walkFactor;
+        else if (keys.back && !keys.forward) target = -backSpeed * walkFactor;
       }
       // an intact checkpost (or the boss) blocks forward progress: ease to a
       // firing halt in front of it. Back-walking away is always allowed.
       blockedBy = null;
       blockedDist = Infinity;
       enemies.forEach(function (e) {
-        if (e.alive && e.active && (e.kind === 'checkpost' || e.kind === 'boss')) {
+        if (e.alive && e.active && (e.kind === 'checkpost' || e.kind === 'shielded' || e.kind === 'boss')) {
           var fd = forwardDistTo(e.t);
           if (fd > -2 && fd < blockedDist) { blockedDist = fd; blockedBy = e; }
         }
@@ -5394,7 +6408,7 @@
       }
       // never stride through an intact checkpost or the boss
       enemies.forEach(function (e) {
-        if (e.alive && e.active && (e.kind === 'checkpost' || e.kind === 'boss')) {
+        if (e.alive && e.active && (e.kind === 'checkpost' || e.kind === 'shielded' || e.kind === 'boss')) {
           var fd2 = forwardDistTo(e.t);
           var minFd = e.stopDist - 0.4;
           if (fd2 > 0 && fd2 < minFd) u = ((e.t - minFd / curveLen) % 1 + 1) % 1;

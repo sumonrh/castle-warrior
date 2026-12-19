@@ -24,6 +24,10 @@ Progress saves automatically in your browser (localStorage): coins, weapons owne
   - **Guided Rockets** (Stage 4) — rockets start unguided and can miss; this upgrade makes them home in on the target
   - Armor upgrades are also available.
 - Each stage ends with a boss fortress and a chest. Castle health, enemy health and damage per shot are shown in the HUD and above enemies.
+- Later stages mix in kamikaze sappers that run at the castle's legs, mortar towers with telegraphed target circles you must move out of, shielded checkposts whose side generator must be destroyed first, and repair drones that heal other enemies — kill those first.
+- A seasonal threat pursues you from behind (flood, wildfire, leaf storm, sandstorm, blizzard), so camping at max range is risky. Bosses are shielded by two generators, gain new attack patterns mid-fight, and enrage at low health with sapper waves.
+- Sustained gun fire builds heat and overheating locks the gun briefly. A damaged leg makes the castle limp and move slower until repaired in the workshop.
+- Chained kills build a decaying streak multiplier, close-range kills and no-damage stage clears pay bonus coins, and after each boss you choose 1 of 3 upgrade cards.
 
 ## Controls
 
