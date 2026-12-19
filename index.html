@@ -835,8 +835,8 @@
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.radius = 4;
-  sun.shadow.camera.left = -34; sun.shadow.camera.right = 34;
-  sun.shadow.camera.top = 34; sun.shadow.camera.bottom = -34;
+  sun.shadow.camera.left = -38; sun.shadow.camera.right = 38;
+  sun.shadow.camera.top = 38; sun.shadow.camera.bottom = -38;
   sun.shadow.camera.near = 5; sun.shadow.camera.far = 130;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.7;
@@ -1083,6 +1083,7 @@
 
   // ---------- sky, clouds, distant mountains ----------
   var clouds = [];
+  var skyMatRef = null, sunGlowA = null, sunGlowB = null, cloudMats = [];
   var skyGroup = new THREE.Group();
   scene.add(skyGroup);
   (function buildSky() {
@@ -1098,12 +1099,14 @@
         'void main(){ float h = normalize(vP).y; vec3 c = h > 0.18 ? mix(mid, top, smoothstep(0.18, 0.75, h)) : mix(low, mid, smoothstep(-0.12, 0.18, h));' +
         ' gl_FragColor = vec4(c, 1.0); }'
     });
+    skyMatRef = skyMat;
     var sky = new THREE.Mesh(new THREE.SphereGeometry(230, 36, 22), skyMat);
     skyGroup.add(sky);
-    glowSprite(0xfff0b8, 74, 0.85, -88, 62, -118, skyGroup);
-    glowSprite(0xffffff, 30, 0.9, -88, 62, -118, skyGroup);
+    sunGlowA = glowSprite(0xfff0b8, 74, 0.85, -88, 62, -118, skyGroup);
+    sunGlowB = glowSprite(0xffffff, 30, 0.9, -88, 62, -118, skyGroup);
     var cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: paperTex, flatShading: true, transparent: true, opacity: 0.94, fog: false, emissive: 0x9db8c4, emissiveIntensity: 0.35 });
     var cloudShade = new THREE.MeshLambertMaterial({ color: 0xdcecf4, map: paperTex, flatShading: true, transparent: true, opacity: 0.92, fog: false });
+    cloudMats = [cloudMat, cloudShade];
     for (var ci = 0; ci < 12; ci++) {
       var cg = new THREE.Group();
       var puffs = 4 + Math.floor(rand() * 3);
@@ -2091,7 +2094,7 @@
 
   // ---------- drifting particles (petals / leaves / snow) ----------
   var particleSystems = [];
-  function makeParticles(tCenter, color, count, size, fall) {
+  function makeParticles(tCenter, color, count, size, fall, windX, windZ) {
     var center = posAt(tCenter, 0, 0);
     var positions = new Float32Array(count * 3);
     var meta = [];
@@ -2109,15 +2112,1682 @@
       depthWrite: false, sizeAttenuation: true
     }));
     scene.add(pts);
-    particleSystems.push({ pts: pts, meta: meta, fall: fall, center: center });
+    particleSystems.push({ pts: pts, meta: meta, fall: fall, center: center, windX: windX || 0, windZ: windZ || 0 });
   }
   if (!reducedMotion) {
-    makeParticles(0.1, 0xf7a8c4, 150, 0.52, 0.55);
-    makeParticles(0.3, 0xf7e28a, 90, 0.4, 0.35);
-    makeParticles(0.5, 0xe8722a, 130, 0.57, 0.7);
-    makeParticles(0.7, 0xf0d49a, 110, 0.42, 0.45);
-    makeParticles(0.9, 0xffffff, 220, 0.44, 0.85);
+    makeParticles(0.1, 0xf7a8c4, 230, 0.52, 0.55, 0.55, 0.2);   // spring petals
+    makeParticles(0.3, 0xf7e28a, 150, 0.4, 0.32, 0.4, 0.12);    // summer pollen
+    makeParticles(0.5, 0xe8722a, 210, 0.57, 0.72, 1.0, 0.35);   // autumn leaves
+    makeParticles(0.7, 0xf0d49a, 200, 0.42, 0.4, 2.3, 0.8);     // desert dust
+    makeParticles(0.9, 0xffffff, 340, 0.44, 0.9, 1.15, 0.45);   // winter snow
   }
+
+
+  // =====================================================================
+  // WORLD LIFE LAYER — ground detail, villages, terrain & water, ambient
+  // life and per-season atmosphere. Everything decorative: no gameplay,
+  // enemy, pursuer or save state is touched. Static props merge into the
+  // world chunks; small detail/forest use InstancedMesh buckets along the
+  // road that are distance-culled; animated life lives in scene groups
+  // (never merged) and hides when far from the castle. Placement keeps
+  // the road, checkposts, towers, boss areas and sightlines clear:
+  // detail stays low and off the road, tall things sit well back, and
+  // nothing is placed in water or on another stretch of road.
+  // =====================================================================
+  var ambientGroup = new THREE.Group();
+  scene.add(ambientGroup);
+  var detailGroup = new THREE.Group();
+  scene.add(detailGroup);
+  var windUniform = { value: 0 };
+  function windMaterial(amp, opts) {
+    opts = opts || {};
+    var m = new THREE.MeshLambertMaterial({
+      color: 0xffffff, map: paperTex, flatShading: true,
+      side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+      transparent: !!opts.transparent, opacity: opts.opacity == null ? 1 : opts.opacity
+    });
+    if (amp > 0 && !reducedMotion) {
+      m.onBeforeCompile = function (shader) {
+        shader.uniforms.uWindTime = windUniform;
+        shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n' +
+          '#ifdef USE_INSTANCING\n' +
+          ' float wPhase = instanceMatrix[3][0] * 0.31 + instanceMatrix[3][2] * 0.23;\n' +
+          ' float wAmt = smoothstep(0.0, 2.6, transformed.y) * ' + amp.toFixed(3) + ';\n' +
+          ' transformed.x += sin(uWindTime * 1.7 + wPhase) * wAmt;\n' +
+          ' transformed.z += cos(uWindTime * 1.25 + wPhase * 1.31) * wAmt * 0.6;\n' +
+          '#endif\n');
+      };
+      m.customProgramCacheKey = function () { return 'wind' + amp; };
+    }
+    return m;
+  }
+
+  // ---------- placement helpers ----------
+  var enemyPts = ENEMY_DEFS.map(function (def) {
+    var p = posAt(def.t, def.side, 0);
+    return { x: p.x, z: p.z, t: def.t, kind: def.kind };
+  });
+  var gatePts = STAGE_DEFS.map(function (st) {
+    var p = frameAt(st.finish).p;
+    return { x: p.x, z: p.z };
+  });
+  var keepClear = [];   // {x,z,r} detail/forest must stay out of these
+  enemyPts.forEach(function (e) { keepClear.push({ x: e.x, z: e.z, r: e.kind === 'boss' ? 7.5 : 3.6 }); });
+  gatePts.forEach(function (g) { keepClear.push({ x: g.x, z: g.z, r: 6 }); });
+  var waterSamples = []; // {x,z,r} open water: no props or detail inside
+  var ducks = [];
+  var roadGrid = {};
+  roadSamples.forEach(function (s, i) {
+    var key = Math.floor(s.x / 32) + ',' + Math.floor(s.z / 32);
+    if (!roadGrid[key]) roadGrid[key] = [];
+    roadGrid[key].push(i);
+  });
+  function scanRoad(x, z) {
+    var best = Infinity, bestT = 0;
+    var gx = Math.floor(x / 32), gz = Math.floor(z / 32);
+    for (var cx2 = gx - 1; cx2 <= gx + 1; cx2++) {
+      for (var cz2 = gz - 1; cz2 <= gz + 1; cz2++) {
+        var cell = roadGrid[cx2 + ',' + cz2];
+        if (!cell) continue;
+        for (var ci = 0; ci < cell.length; ci++) {
+          var s = roadSamples[cell[ci]];
+          var dx = x - s.x, dz = z - s.z;
+          var d = dx * dx + dz * dz;
+          if (d < best) { best = d; bestT = s.t; }
+        }
+      }
+    }
+    if (best > 32 * 32) { // far from the road: exact scan
+      for (var i = 0; i < roadSamples.length; i++) {
+        var dx2 = x - roadSamples[i].x, dz2 = z - roadSamples[i].z;
+        var d2 = dx2 * dx2 + dz2 * dz2;
+        if (d2 < best) { best = d2; bestT = roadSamples[i].t; }
+      }
+    }
+    return { dist: Math.sqrt(best), t: bestT, zone: Math.floor(bestT / 0.2) % 5 };
+  }
+  function waterClear(x, z, pad) {
+    for (var i = 0; i < waterSamples.length; i++) {
+      var w = waterSamples[i], dx = x - w.x, dz = z - w.z, rr2 = w.r + pad;
+      if (dx * dx + dz * dz < rr2 * rr2) return false;
+    }
+    return true;
+  }
+  function keepClearOk(x, z, pad) {
+    for (var i = 0; i < keepClear.length; i++) {
+      var k = keepClear[i], dx = x - k.x, dz = z - k.z, rr2 = k.r + pad;
+      if (dx * dx + dz * dz < rr2 * rr2) return false;
+    }
+    return true;
+  }
+  function enemyDist(x, z) {
+    var best = Infinity;
+    for (var i = 0; i < enemyPts.length; i++) {
+      var dx = x - enemyPts[i].x, dz = z - enemyPts[i].z;
+      var d = dx * dx + dz * dz;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  }
+  // rolling hills (ellipsoids) so detail/trees can sit on the slopes
+  var hills = [];
+  function groundHeightAt(x, z) {
+    var h = 0;
+    for (var i = 0; i < hills.length; i++) {
+      var hl = hills[i], dx = x - hl.x, dz = z - hl.z;
+      if (dx * dx + dz * dz > hl.rx * hl.rx * 1.44) continue;
+      var c = Math.cos(-hl.ry), s = Math.sin(-hl.ry);
+      var lx = (dx * c - dz * s) / hl.rx, lz = (dx * s + dz * c) / hl.rz;
+      var q = 1 - lx * lx - lz * lz;
+      if (q <= 0) continue;
+      var y = -hl.h * 0.25 + hl.h * Math.sqrt(q);
+      if (y > h) h = y;
+    }
+    return h;
+  }
+
+  // ---------- instanced detail collector ----------
+  var detailSets = {};
+  function detailSet(key, geo, material) {
+    detailSets[key] = { geo: geo, mat: material, items: [] };
+    return detailSets[key];
+  }
+  function translated(geo, y) { geo.translate(0, y, 0); return geo; }
+  detailSet('tuft', translated(new THREE.ConeGeometry(0.26, 0.66, 6), 0.33), windMaterial(0.06));
+  detailSet('fern', translated(new THREE.ConeGeometry(0.46, 0.52, 7), 0.26), windMaterial(0.06));
+  detailSet('flower', translated(new THREE.IcosahedronGeometry(0.17, 0), 0.34), windMaterial(0.06));
+  detailSet('stem', translated(new THREE.CylinderGeometry(0.025, 0.04, 0.36, 5), 0.18), windMaterial(0.06));
+  detailSet('bush', new THREE.IcosahedronGeometry(1, 1), windMaterial(0.06));
+  detailSet('pebble', new THREE.IcosahedronGeometry(1, 0), windMaterial(0));
+  detailSet('disc', new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), windMaterial(0));
+  detailSet('mushStem', translated(new THREE.CylinderGeometry(0.09, 0.13, 0.42, 7), 0.21), windMaterial(0));
+  detailSet('mushCap', translated(new THREE.SphereGeometry(0.34, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0.4), windMaterial(0));
+  detailSet('twig', translated(new THREE.CylinderGeometry(0.03, 0.07, 1.0, 5), 0.5), windMaterial(0.06));
+  detailSet('barrel', translated(new THREE.SphereGeometry(0.44, 10, 8), 0.44), windMaterial(0));
+  detailSet('pineTop', translated(new THREE.ConeGeometry(1.55, 4.8, 8), 3.7), windMaterial(0.15));
+  detailSet('pineTrunk', translated(new THREE.CylinderGeometry(0.16, 0.28, 1.7, 7), 0.85), windMaterial(0));
+  detailSet('roundTop', translated(new THREE.IcosahedronGeometry(1.6, 1), 3.1), windMaterial(0.15));
+  detailSet('roundTrunk', translated(new THREE.CylinderGeometry(0.18, 0.34, 2.3, 7), 1.15), windMaterial(0));
+  var _col = new THREE.Color();
+  function addDetail(key, t, x, y, z, color, sx, sy, sz, ry, rx, rz) {
+    _col.setHex(color);
+    _col.offsetHSL((rand() - 0.5) * 0.03, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.07);
+    detailSets[key].items.push({
+      bucket: Math.floor(((t % 1) + 1) % 1 * 40) % 40,
+      x: x, y: y, z: z, sx: sx, sy: sy, sz: sz,
+      ry: ry == null ? rr(0, Math.PI * 2) : ry, rx: rx || 0, rz: rz || 0,
+      r: _col.r, g: _col.g, b: _col.b
+    });
+  }
+  var detailMeshes = []; // {mesh, cx, cz} for distance culling
+  var detailInstanceCount = 0;
+  function buildDetailMeshes() {
+    var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(),
+      e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+    Object.keys(detailSets).forEach(function (key) {
+      var set = detailSets[key];
+      var byBucket = {};
+      set.items.forEach(function (it) {
+        if (!byBucket[it.bucket]) byBucket[it.bucket] = [];
+        byBucket[it.bucket].push(it);
+      });
+      Object.keys(byBucket).forEach(function (b) {
+        var items = byBucket[b];
+        var mesh = new THREE.InstancedMesh(set.geo, set.mat, items.length);
+        var cx = 0, cz = 0;
+        items.forEach(function (it, i) {
+          e.set(it.rx, it.ry, it.rz); q.setFromEuler(e);
+          v.set(it.x, it.y, it.z); sc.set(it.sx, it.sy, it.sz);
+          m4.compose(v, q, sc);
+          mesh.setMatrixAt(i, m4);
+          col.setRGB(it.r, it.g, it.b);
+          mesh.setColorAt(i, col);
+          cx += it.x; cz += it.z;
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false; // culled by distance to the castle instead
+        detailGroup.add(mesh);
+        detailMeshes.push({ mesh: mesh, cx: cx / items.length, cz: cz / items.length });
+        detailInstanceCount += items.length;
+      });
+      set.items = [];
+    });
+  }
+
+  // water first: hills, mesas and dunes below must clear it
+  var springRiver = addRiver(0, 0.052, 0.128, -22, 5.6);
+  var summerRiver = addRiver(1, 0.252, 0.338, -23, 6.0);
+  var desertStream = addRiver(3, 0.655, 0.715, -21, 3.6);
+  var winterRiver = addRiver(4, 0.84, 0.918, -23, 5.6, { ice: true });
+  var springLake = addLake(0, 0.158, -27, 10.5, 7.5, { dock: true, ducks: true });
+  var autumnPond = addLake(2, 0.462, -27, 9, 6.5, { dock: true, ducks: true });
+  var winterLake = addLake(4, 0.942, -27, 10, 7, { ice: true });
+  var desertOasis = addLake(3, 0.745, -25, 7.5, 5.5, {});
+
+  // ---------- terrain: rolling hills, dunes, desert mesas ----------
+  var HILL_COLS = [
+    [0x74bd54, 0x86c95e, 0x68b04c], [0x3f9450, 0x357a44, 0x4da653],
+    [0xd18f2e, 0xc47f28, 0xe0a83e], [0xe7b954, 0xdfae54, 0xf0c96a],
+    [0xcfe6f4, 0xbcdcf0, 0xe2f0f8]
+  ];
+  function addHill(zone, t, side, rx, h, capColor) {
+    var p = posAt(t, side, 0);
+    var rz = rx * rr(0.68, 0.95), ry = rr(0, Math.PI);
+    var col = pick(HILL_COLS[zone]);
+    blob(1, col, p.x, -h * 0.25, p.z, world, { sx: rx, sy: h, sz: rz, ry: ry, cast: false });
+    blob(1, capColor || col, p.x + rr(-1.5, 1.5), h * 0.52, p.z + rr(-1.5, 1.5), world,
+      { sx: rx * 0.55, sy: h * 0.34, sz: rz * 0.55, ry: ry + 0.4, cast: false });
+    hills.push({ x: p.x, z: p.z, rx: rx, rz: rz, ry: ry, h: h });
+    register(p.x, p.z, rx * 0.5);
+    return p;
+  }
+  for (var hz2 = 0; hz2 < 5; hz2++) {
+    for (var hi2 = 0; hi2 < 9; hi2++) {
+      var far = hi2 >= 6;
+      for (var htry = 0; htry < 14; htry++) {
+        var ht = hz2 * 0.2 + rand() * 0.2;
+        if (circDistT(ht, BRIDGE_T) < 0.03) continue;
+        var hside = (rand() < 0.68 ? -1 : 1) * (far ? rr(50, 76) : rr(25, 43));
+        var hp = posAt(ht, hside, 0);
+        if (Math.abs(hp.x) > 630 || Math.abs(hp.z) > 530) continue;
+        var hrx = far ? rr(15, 25) : rr(9, 15);
+        var hscan = scanRoad(hp.x, hp.z);
+        if (hscan.zone !== hz2 || hscan.dist < hrx + 10) continue;
+        if (inRiver(hp.x, hp.z, hrx * 0.6)) continue;
+        if (!waterClear(hp.x, hp.z, hrx)) continue;
+        if (!spotFree(hp.x, hp.z, hrx * 0.55)) continue;
+        addHill(hz2, ht, hside, hrx, far ? rr(5, 8.5) : rr(2.2, 4.6),
+          hz2 === 4 ? 0xffffff : null);
+        break;
+      }
+    }
+  }
+  // desert mesas / cliffs: flat-topped strata stacks, kept clear of detail
+  for (var mi3 = 0; mi3 < 7; mi3++) {
+    for (var mtry = 0; mtry < 16; mtry++) {
+      var mt2 = 0.6 + rand() * 0.2;
+      var mside2 = (rand() < 0.7 ? -1 : 1) * rr(27, 46);
+      var mp2 = posAt(mt2, mside2, 0);
+      var mrx = rr(6.5, 10.5), mh2 = rr(4.5, 8);
+      var mscan = scanRoad(mp2.x, mp2.z);
+      if (mscan.zone !== 3 || mscan.dist < mrx + 12) continue;
+      if (!waterClear(mp2.x, mp2.z, mrx)) continue;
+      if (!spotFree(mp2.x, mp2.z, mrx * 0.8)) continue;
+      var mg = new THREE.Group(); mg.position.copy(mp2); mg.rotation.y = rr(0, 3);
+      var strata = [0xc98a58, 0xb07a4a, 0xd9a05e, 0xa86a42];
+      var levels = 3 + Math.floor(rand() * 2);
+      for (var lv = 0; lv < levels; lv++) {
+        var lr2 = mrx * (1 - lv * 0.16), lh = mh2 / levels;
+        var seg = cyl(lr2 * 0.92, lr2, lh, 9, strata[lv % strata.length], 0, lh * (lv + 0.5), 0, mg,
+          { flat: true, tex: 'stone', cast: false });
+        seg.scale.z = rr(0.72, 0.9);
+      }
+      var capDisc = flatDisc(mrx * (1 - levels * 0.16) * 0.95, 0xecc678, 0, mh2 + 0.03, 0, mg);
+      capDisc.scale.y = 0.8;
+      world.add(mg);
+      register(mp2.x, mp2.z, mrx * 0.85);
+      keepClear.push({ x: mp2.x, z: mp2.z, r: mrx + 1.5 });
+      break;
+    }
+  }
+  // low desert dunes the detail layer can sit on
+  for (var di2 = 0; di2 < 12; di2++) {
+    var dt2 = 0.6 + rand() * 0.2;
+    var dside = (rand() < 0.6 ? -1 : 1) * rr(17, 36);
+    var dp = posAt(dt2, dside, 0);
+    if (scanRoad(dp.x, dp.z).zone !== 3 || !waterClear(dp.x, dp.z, 8) || !spotFree(dp.x, dp.z, 5)) continue;
+    addHill(3, dt2, dside, rr(7, 12), rr(1.1, 2.0), 0xf6d98c);
+  }
+
+  // ---------- water: rivers beside the road, lakes, waterfall ----------
+  function ribbonMesh(centers, width, y, material, taper) {
+    var pos = [], uv = [], idx = [];
+    var n = centers.length;
+    for (var i = 0; i < n; i++) {
+      var c = centers[i];
+      var wob = 1 + Math.sin(i * 1.63) * 0.1;
+      var tap = taper ? Math.max(0.12, Math.pow(Math.sin(Math.PI * i / (n - 1)), 0.4)) : 1;
+      var hw = width / 2 * wob * tap;
+      pos.push(c.x - c.rx * hw, y, c.z - c.rz * hw);
+      pos.push(c.x + c.rx * hw, y, c.z + c.rz * hw);
+      uv.push(0, i * 0.55); uv.push(1, i * 0.55);
+      if (i < n - 1) { var a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    var m = new THREE.Mesh(g, material);
+    m.receiveShadow = true;
+    world.add(m);
+    return m;
+  }
+  // A river/stream running beside a stretch of road (far side, so it
+  // reads as backdrop). Searches outward until the banks are clear of
+  // existing props, other road stretches and hill slopes.
+  function addRiver(zone, t0, t1, side, width, opts) {
+    opts = opts || {};
+    var offsets = [0, -3, 3, -6, 6];
+    for (var attempt = 0; attempt < offsets.length; attempt++) {
+      var s = side + Math.sign(side) * offsets[attempt];
+      var centers = [], ok = true;
+      var steps = Math.max(10, Math.round((t1 - t0) * curveLen / 3.4));
+      for (var i = 0; i <= steps; i++) {
+        var t = t0 + (t1 - t0) * i / steps;
+        var meander = Math.sin((t - t0) * curveLen * 0.04 + zone * 2.1) * 1.7;
+        var f = frameAt(t);
+        var cx = f.p.x + f.right.x * (s + meander);
+        var cz = f.p.z + f.right.z * (s + meander);
+        centers.push({ x: cx, z: cz, rx: f.right.x, rz: f.right.z, t: t });
+        if (i % 2 === 0) {
+          var scan = scanRoad(cx, cz);
+          if (scan.dist < 13) ok = false;
+          if (scan.zone !== zone && scan.dist < 20) ok = false;
+          if (groundHeightAt(cx, cz) > 0.35) ok = false;
+          if (!spotFree(cx, cz, width * 0.45)) ok = false;
+          if (inRiver(cx, cz, 2)) ok = false;
+        }
+      }
+      if (!ok) continue;
+      var bankCol = zone === 3 ? 0xd9b96a : zone === 4 ? 0xffffff : 0x9a7a4e;
+      ribbonMesh(centers, width + 2.6, 0.085, mat(bankCol, { tex: zone === 3 ? 'sand' : 'ground' }), true);
+      ribbonMesh(centers, width, 0.125, opts.ice ? iceMat : waterMat, true);
+      ribbonMesh(centers, width * 0.46, 0.155,
+        mat(opts.ice ? 0xd8ecf8 : 0x63d2dc, { opacity: 0.8 }), true);
+      centers.forEach(function (c, ci) {
+        if (ci % 2 === 0) {
+          waterSamples.push({ x: c.x, z: c.z, r: width * 0.52 });
+          register(c.x, c.z, width * 0.55);
+        }
+        // foam flecks + reeds along both banks, lily pads on the water
+        [-1, 1].forEach(function (sd) {
+          var bx = c.x + c.rx * sd * width * 0.52, bz = c.z + c.rz * sd * width * 0.52;
+          if (rand() < 0.55) addDetail('disc', c.t, bx, 0.165, bz, 0xffffff,
+            rr(0.3, 0.55), 1, rr(0.16, 0.28), rr(0, 3));
+          var rx3 = c.x + c.rx * sd * (width * 0.58 + rr(0.2, 0.9));
+          var rz3 = c.z + c.rz * sd * (width * 0.58 + rr(0.2, 0.9));
+          if (rand() < 0.8) addDetail('tuft', c.t, rx3, 0.05, rz3,
+            zone === 4 ? 0xc9a86a : zone === 3 ? 0x7ab86a : 0x2e8b57,
+            rr(0.9, 1.4), rr(1.7, 2.6), rr(0.9, 1.4));
+          if (rand() < 0.3) addDetail('pebble', c.t, rx3, 0.08, rz3,
+            pick([0x9aa4ac, 0xa8b0a4, 0x8a948a]), rr(0.3, 0.6), rr(0.22, 0.4), rr(0.3, 0.6));
+        });
+        if (!opts.ice && zone !== 3 && rand() < 0.4) {
+          addDetail('disc', c.t, c.x + rr(-1, 1), 0.17, c.z + rr(-1, 1), 0x3f9e4d,
+            rr(0.35, 0.6), 1, rr(0.35, 0.6), rr(0, 3));
+          if (rand() < 0.4) addDetail('flower', c.t, c.x + rr(-1, 1), 0.1, c.z + rr(-1, 1),
+            0xf7b1cb, 0.8, 0.7, 0.8);
+        }
+        if (opts.ice && rand() < 0.5) {
+          addDetail('disc', c.t, c.x + rr(-1.4, 1.4), 0.165, c.z + rr(-1.4, 1.4), 0xffffff,
+            rr(0.7, 1.3), 1, rr(0.2, 0.4), rr(0, 3));
+        }
+      });
+      return centers;
+    }
+    return null;
+  }
+  function addLake(zone, t, side, rx, rz, opts) {
+    opts = opts || {};
+    for (var attempt = 0; attempt < 5; attempt++) {
+      var tt = t + (attempt % 2 ? 1 : -1) * Math.floor(attempt / 2) * 0.006;
+      var s = side + Math.sign(side) * attempt * 2.4;
+      var f = frameAt(tt);
+      var cx = f.p.x + f.right.x * s, cz = f.p.z + f.right.z * s;
+      var scan = scanRoad(cx, cz);
+      if (scan.zone !== zone || scan.dist < rz + 9) continue;
+      if (groundHeightAt(cx, cz) > 0.3 || inRiver(cx, cz, rz)) continue;
+      if (!spotFree(cx, cz, Math.max(rx, rz) * 0.72)) continue;
+      var yaw = Math.atan2(f.tan.x, f.tan.z);
+      var bankCol = zone === 3 ? 0xe8c078 : zone === 4 ? 0xffffff : 0x9a7a4e;
+      var bank = flatDisc(1, bankCol, cx, 0.08, cz, world, { yaw: yaw, tex: zone === 3 ? 'sand' : 'ground' });
+      bank.scale.set(rx + 1.4, rz + 1.4, 1);
+      var water = flatDisc(1, 0x14a8bc, cx, 0.12, cz, world,
+        { yaw: yaw, material: opts.ice ? iceMat : waterMat });
+      water.scale.set(rx, rz, 1);
+      var inner = flatDisc(1, opts.ice ? 0xd8ecf8 : 0x5fd0d8, cx - f.tan.x * rx * 0.18, 0.15,
+        cz - f.tan.z * rx * 0.18, world, { yaw: yaw, opacity: 0.85 });
+      inner.scale.set(rx * 0.62, rz * 0.62, 1);
+      waterSamples.push({ x: cx, z: cz, r: Math.max(rx, rz) * 0.92 });
+      register(cx, cz, Math.max(rx, rz) * 0.9);
+      // reeds, foam and lily pads around the shore
+      for (var ai = 0; ai < 44; ai++) {
+        var ang = ai / 44 * Math.PI * 2 + rr(-0.06, 0.06);
+        var ex = cx + Math.cos(ang) * (rx + rr(0.2, 1.1));
+        var ez = cz + Math.sin(ang) * (rz + rr(0.2, 1.1));
+        if (rand() < 0.75) addDetail('tuft', tt, ex, 0.05, ez,
+          zone === 4 ? 0xc9a86a : 0x2e8b57, rr(0.9, 1.4), rr(1.6, 2.5), rr(0.9, 1.4));
+        if (rand() < 0.4) addDetail('pebble', tt, ex, 0.08, ez,
+          pick([0x9aa4ac, 0xa8b0a4]), rr(0.35, 0.7), rr(0.25, 0.45), rr(0.35, 0.7));
+        if (!opts.ice && rand() < 0.35) {
+          var lx = cx + Math.cos(ang) * rx * rr(0.35, 0.8);
+          var lz = cz + Math.sin(ang) * rz * rr(0.35, 0.8);
+          addDetail('disc', tt, lx, 0.17, lz, 0x3f9e4d, rr(0.4, 0.7), 1, rr(0.4, 0.7), rr(0, 3));
+        }
+      }
+      if (opts.dock) {
+        var dg = new THREE.Group();
+        var shoreX = cx - f.right.x * Math.sign(s) * (rz - 0.5);
+        var shoreZ = cz - f.right.z * Math.sign(s) * (rz - 0.5);
+        dg.position.set(shoreX, 0, shoreZ);
+        dg.rotation.y = Math.atan2(f.right.x * Math.sign(s), f.right.z * Math.sign(s));
+        for (var pi2 = 0; pi2 < 7; pi2++) {
+          box(1.7, 0.12, 0.62, pi2 % 2 ? 0xc98a58 : 0xb57a45, 0, 0.42, pi2 * 0.68, dg, { tex: 'wood' });
+        }
+        [[-0.75, 0.4], [0.75, 0.4], [-0.75, 3.9], [0.75, 3.9]].forEach(function (pt) {
+          cyl(0.09, 0.11, 0.9, 7, 0x8a5a36, pt[0], 0.2, pt[1], dg);
+        });
+        box(0.7, 0.5, 0.7, 0xa06a3c, 0.45, 0.72, 3.6, dg, { tex: 'wood' }); // crate on the dock
+        world.add(dg);
+      }
+      if (opts.ducks && !opts.ice) {
+        for (var dk = 0; dk < 3; dk++) ducks.push(makeDuck(cx, cz, Math.min(rx, rz) * rr(0.4, 0.65), dk));
+      }
+      return { x: cx, z: cz, rx: rx, rz: rz, t: tt, side: s };
+    }
+    return null;
+  }
+  function makeDuck(cx, cz, radius, idx) {
+    var g = new THREE.Group();
+    var bodyCol = idx === 0 ? 0xffffff : 0xb07a4a;
+    blob(0.42, bodyCol, 0, 0.22, 0, g, { smooth: true, sx: 0.8, sy: 0.62, sz: 1.15, cast: false });
+    cone(0.16, 0.42, 6, bodyCol, 0, 0.42, -0.48, g, { rx: -0.9, cast: false });
+    var head = new THREE.Group(); head.position.set(0, 0.42, 0.42); g.add(head);
+    blob(0.24, idx === 0 ? 0x2e8b57 : 0x8a5a36, 0, 0.14, 0.05, head, { smooth: true, cast: false });
+    cone(0.11, 0.34, 6, 0xf28c28, 0, 0.1, 0.36, head, { rx: Math.PI / 2, sz: 0.55, cast: false });
+    g.visible = false;
+    ambientGroup.add(g);
+    return { obj: g, head: head, cx: cx, cz: cz, radius: radius, phase: idx * 2.2, speed: rr(0.1, 0.16) * (idx % 2 ? -1 : 1) };
+  }
+  // reeds + rocks along the existing autumn bridge river banks
+  for (var bri = 0; bri < 34; bri++) {
+    var bx2 = -21 + bri * 1.28 + rr(-0.4, 0.4);
+    if (Math.abs(bx2) < 4.2) continue;
+    [-1, 1].forEach(function (sd) {
+      var wx = bridgeFrame.p.x + bridgeFrame.right.x * bx2 + bridgeFrame.tan.x * sd * rr(4.7, 5.6);
+      var wz = bridgeFrame.p.z + bridgeFrame.right.z * bx2 + bridgeFrame.tan.z * sd * rr(4.7, 5.6);
+      addDetail('tuft', BRIDGE_T, wx, 0.05, wz, 0x8a9a3a, rr(0.9, 1.3), rr(1.6, 2.4), rr(0.9, 1.3));
+      if (rand() < 0.4) addDetail('pebble', BRIDGE_T, wx, 0.08, wz, 0xa08a72,
+        rr(0.35, 0.65), rr(0.25, 0.42), rr(0.35, 0.65));
+    });
+  }
+  // summer waterfall: cliff, falling streaks, plunge pond with mist
+  var waterfallTex = null, waterfallMist = [];
+  (function waterfall() {
+    var t = 0.302, side = -24;
+    var f = frameAt(t);
+    var cx = f.p.x + f.right.x * side, cz = f.p.z + f.right.z * side;
+    if (!spotFree(cx, cz, 6) || groundHeightAt(cx, cz) > 1.2) { side = -28; cx = f.p.x + f.right.x * side; cz = f.p.z + f.right.z * side; }
+    var g = new THREE.Group(); g.position.set(cx, 0, cz);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
+    // layered rock cliff with a green cap
+    blob(1, 0x8a948a, 0, 2.2, -1.6, g, { sx: 6.4, sy: 4.6, sz: 3.6, cast: false });
+    blob(1, 0x7a8a7c, -2.6, 3.4, -2.0, g, { sx: 3.6, sy: 3.8, sz: 2.8, cast: false });
+    blob(1, 0x9aa89a, 2.8, 3.0, -1.8, g, { sx: 3.2, sy: 3.4, sz: 2.6, cast: false });
+    blob(1, 0x3f9450, 0, 6.3, -2.2, g, { sx: 5.6, sy: 1.5, sz: 3.2, cast: false });
+    blob(1, 0x2e8b57, -2.4, 6.9, -2.4, g, { sx: 2.6, sy: 1.2, sz: 2.0, cast: false });
+    [[-3.4, -3.0], [3.2, -3.4], [-0.6, -4.2], [4.6, -1.8]].forEach(function (pt) {
+      cyl(0.12, 0.18, 0.9, 7, 0x7a4a2c, pt[0], 7.1, pt[1], g, { cast: false });
+      cone(1.05, 2.6, 8, 0x1d7046, pt[0], 8.6, pt[1], g, { cast: false });
+      cone(0.72, 1.9, 8, 0x237a4b, pt[0], 9.7, pt[1], g, { cast: false });
+    });
+    world.add(g);
+    register(cx, cz, 6.5);
+    keepClear.push({ x: cx, z: cz, r: 7 });
+    // plunge pond in front of the cliff
+    var pondX = cx + f.right.x * 5.2, pondZ = cz + f.right.z * 5.2;
+    var pondBank = flatDisc(1, 0x9a7a4e, pondX, 0.08, pondZ, world, { tex: 'ground' });
+    pondBank.scale.set(6.4, 5.0, 1);
+    var pond = flatDisc(1, 0x14a8bc, pondX, 0.12, pondZ, world, { material: waterMat });
+    pond.scale.set(5.6, 4.3, 1);
+    var foam = flatDisc(1, 0xffffff, cx + f.right.x * 2.6, 0.16, cz + f.right.z * 2.6, world, { opacity: 0.9 });
+    foam.scale.set(2.6, 1.7, 1);
+    waterSamples.push({ x: pondX, z: pondZ, r: 5.2 });
+    register(pondX, pondZ, 5.4);
+    for (var dk2 = 0; dk2 < 2; dk2++) ducks.push(makeDuck(pondX, pondZ, rr(1.8, 2.8), dk2 + 1));
+    // falling water: streak texture scrolling down (animated, unmerged)
+    var c2 = document.createElement('canvas'); c2.width = 128; c2.height = 256;
+    var gg = c2.getContext('2d');
+    gg.fillStyle = 'rgba(150,220,235,0.85)'; gg.fillRect(0, 0, 128, 256);
+    for (var si2 = 0; si2 < 46; si2++) {
+      gg.fillStyle = 'rgba(255,255,255,' + (0.35 + rand() * 0.55).toFixed(2) + ')';
+      gg.fillRect(rand() * 128, rand() * 256, 2 + rand() * 4, 26 + rand() * 70);
+    }
+    waterfallTex = new THREE.CanvasTexture(c2);
+    waterfallTex.wrapS = waterfallTex.wrapT = THREE.RepeatWrapping;
+    if ('colorSpace' in waterfallTex) waterfallTex.colorSpace = THREE.SRGBColorSpace;
+    var fallMat = new THREE.MeshLambertMaterial({
+      map: waterfallTex, transparent: true, opacity: 0.88,
+      emissive: 0x3a7a8a, emissiveIntensity: 0.35, side: THREE.DoubleSide, depthWrite: false
+    });
+    var fall = new THREE.Group();
+    fall.position.set(cx + f.right.x * 1.4, 0, cz + f.right.z * 1.4);
+    fall.rotation.y = g.rotation.y;
+    [[3.4, 6.4, 3.2, 0.12], [2.2, 6.0, 3.05, 0.5], [4.4, 3.4, 1.7, -0.18]].forEach(function (seg) {
+      var plane = new THREE.Mesh(new THREE.PlaneGeometry(seg[0], seg[1]), fallMat);
+      plane.position.set(0, seg[2], seg[3]);
+      plane.rotation.x = seg[3] > 0.3 ? 0.1 : -0.06;
+      plane.renderOrder = 3;
+      fall.add(plane);
+    });
+    ambientGroup.add(fall);
+    for (var mi4 = 0; mi4 < 4; mi4++) {
+      var mist = glowSprite(0xeaf8fc, rr(2.6, 4.2), 0.32,
+        cx + f.right.x * rr(2.2, 3.6) + rr(-1.4, 1.4), rr(0.7, 1.6),
+        cz + f.right.z * rr(2.2, 3.6) + rr(-1.4, 1.4), ambientGroup);
+      waterfallMist.push({ obj: mist, phase: mi4 * 1.7, base: mist.scale.x });
+    }
+  })();
+
+  // ---------- village prop builders (merged into the world) ----------
+  var smokeEmitters = [];
+  var villagers = [];
+  var animals = [];
+  function propGroup(x, z, yaw) {
+    var g = new THREE.Group();
+    g.position.set(x, groundHeightAt(x, z), z);
+    g.rotation.y = yaw || 0;
+    world.add(g);
+    return g;
+  }
+  function wellProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    cyl(0.85, 0.95, 0.85, 12, 0x9aa4ac, 0, 0.42, 0, g, { flat: true, tex: 'stone' });
+    cyl(0.68, 0.68, 0.2, 12, 0x2a6a7a, 0, 0.82, 0, g, { cast: false });
+    [-0.85, 0.85].forEach(function (px) { box(0.14, 1.9, 0.14, 0x8a5a36, px, 0.95, 0, g, { tex: 'wood' }); });
+    var roof = prismRoof(2.3, 0.75, 1.7, 0xc2502e);
+    roof.position.y = 1.9; g.add(roof);
+    cyl(0.07, 0.07, 1.7, 8, 0xa8763e, 0, 1.62, 0, g, { rz: Math.PI / 2 });
+    cyl(0.02, 0.02, 0.75, 5, 0x5a4632, 0, 1.25, 0, g, { cast: false });
+    cyl(0.2, 0.15, 0.32, 9, 0xa8763e, 0, 0.92, 0, g, { tex: 'wood' });
+    register(x, z, 1.4);
+  }
+  function cartProp(x, z, yaw, load) {
+    var g = propGroup(x, z, yaw);
+    box(2.5, 0.16, 1.5, 0xa8763e, 0, 0.92, 0, g, { tex: 'wood' });
+    [-0.72, 0.72].forEach(function (pz) { box(2.5, 0.5, 0.1, 0xb57a45, 0, 1.22, pz, g, { tex: 'wood' }); });
+    [-1.22, 1.22].forEach(function (px) { box(0.1, 0.5, 1.5, 0xb57a45, px, 1.22, 0, g, { tex: 'wood' }); });
+    [-0.85, 0.85].forEach(function (pz) {
+      var wheel = cyl(0.72, 0.72, 0.12, 14, 0x8a5a36, -0.25, 0.72, pz, g, { rx: Math.PI / 2, flat: true, tex: 'wood' });
+      cyl(0.16, 0.16, 0.2, 8, 0xd9a441, -0.25, 0.72, pz, g, { rx: Math.PI / 2, cast: false });
+      box(1.5, 0.09, 0.09, 0x8a5a36, 1.85, 0.72, pz * 0.62, g, { rz: 0.22, tex: 'wood' });
+    });
+    if (load === 'hay') {
+      blob(0.95, 0xe8c86a, 0, 1.55, 0, g, { sx: 1.25, sy: 0.62, sz: 0.78 });
+      blob(0.7, 0xd9b96a, -0.6, 1.75, 0.15, g, { sx: 1.1, sy: 0.6, sz: 0.8 });
+    } else if (load === 'pumpkin') {
+      for (var i = 0; i < 6; i++) blob(rr(0.3, 0.42), pick([0xe8722a, 0xd95f1e, 0xf28c28]),
+        rr(-0.9, 0.9), 1.32, rr(-0.45, 0.45), g, { sy: 0.82 });
+    } else {
+      box(0.85, 0.7, 0.85, 0xb07a4a, -0.6, 1.35, 0, g, { tex: 'wood', ry: 0.2 });
+      box(0.75, 0.6, 0.75, 0xa8763e, 0.45, 1.3, 0.15, g, { tex: 'wood', ry: -0.15 });
+      blob(0.45, 0xd9c49a, 0.55, 1.75, -0.25, g, { sy: 0.85 });
+    }
+    register(x, z, 1.9);
+  }
+  function laundryProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    [-1.9, 1.9].forEach(function (px) {
+      cyl(0.06, 0.08, 2.3, 7, 0x8a5a36, px, 1.15, 0, g, { tex: 'wood' });
+      box(0.7, 0.08, 0.08, 0x8a5a36, px, 2.24, 0, g, { cast: false });
+    });
+    box(3.85, 0.03, 0.03, 0xfff8ea, 0, 2.24, 0, g, { cast: false });
+    var clothCols = [0xffffff, 0xf28bb4, 0x7ac7e8, 0xf7d154, 0xe86a5a, 0x9ad67a];
+    for (var i = 0; i < 4; i++) {
+      var w = rr(0.62, 0.85), h = rr(0.75, 1.1);
+      box(w, h, 0.045, clothCols[Math.floor(rand() * clothCols.length) % clothCols.length],
+        -1.45 + i * 0.95, 2.24 - h / 2, 0, g, { cast: false, rz: rr(-0.05, 0.05) });
+    }
+    register(x, z, 2.1);
+  }
+  function barrelsProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    [[0, 0], [0.78, 0.25], [0.35, -0.62]].forEach(function (pt, i) {
+      cyl(0.34, 0.3, 0.85, 11, i === 2 ? 0x9a6a3c : 0xa8763e, pt[0], 0.43, pt[1], g, { flat: true, tex: 'wood' });
+      [0.18, 0.68].forEach(function (by) {
+        var band = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.03, 6, 16), mat(0x5a4632, { flat: true }));
+        band.rotation.x = Math.PI / 2; band.position.set(pt[0], by, pt[1]);
+        g.add(band);
+      });
+    });
+    register(x, z, 1.1);
+  }
+  function cratesProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    box(0.95, 0.8, 0.95, 0xb07a4a, 0, 0.4, 0, g, { tex: 'wood', ry: 0.15 });
+    box(0.8, 0.7, 0.8, 0xa8763e, 0.15, 1.15, -0.05, g, { tex: 'wood', ry: -0.2 });
+    box(0.75, 0.65, 0.75, 0xc98a58, 1.0, 0.33, 0.4, g, { tex: 'wood', ry: 0.4 });
+    blob(0.42, 0xd9c49a, -0.85, 0.36, 0.45, g, { sy: 0.85 });
+    register(x, z, 1.3);
+  }
+  function woodpileProp(x, z, yaw, snow) {
+    var g = propGroup(x, z, yaw);
+    for (var row = 0; row < 3; row++) {
+      var n = 5 - row;
+      for (var i = 0; i < n; i++) {
+        cyl(0.17, 0.17, 1.5, 8, pick([0x9a6a3c, 0x8a5a36, 0xa8763e]),
+          (i - (n - 1) / 2) * 0.37, 0.19 + row * 0.31, 0, g, { rx: Math.PI / 2, tex: 'wood' });
+      }
+    }
+    if (snow) blob(0.8, 0xffffff, 0, 1.05, 0, g, { sx: 1.15, sy: 0.3, sz: 0.95, cast: false });
+    register(x, z, 1.3);
+  }
+  function signpostProp(x, z, yaw, colA, colB) {
+    var g = propGroup(x, z, yaw);
+    cyl(0.07, 0.1, 2.5, 8, 0x7a4a2c, 0, 1.25, 0, g, { tex: 'wood' });
+    blob(0.13, 0xd9a441, 0, 2.6, 0, g, { smooth: true, cast: false });
+    box(1.25, 0.3, 0.07, colA, 0.42, 2.15, 0, g, { ry: 0.35, cast: false });
+    cone(0.21, 0.42, 4, colA, 1.18, 2.15, -0.26, g, { rz: -Math.PI / 2, ry: 0.35, sz: 0.35, cast: false });
+    box(1.1, 0.3, 0.07, colB, -0.38, 1.72, 0, g, { ry: -0.5, cast: false });
+    cone(0.21, 0.42, 4, colB, -1.05, 1.72, -0.28, g, { rz: Math.PI / 2, ry: -0.5, sz: 0.35, cast: false });
+    register(x, z, 0.7);
+  }
+  function hayBaleProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    cyl(0.78, 0.78, 1.15, 14, 0xe8c86a, 0, 0.78, 0, g, { rz: Math.PI / 2, flat: true });
+    [-0.35, 0.35].forEach(function (px) {
+      var band = new THREE.Mesh(new THREE.TorusGeometry(0.79, 0.035, 6, 20), mat(0xc9a94f, { flat: true }));
+      band.rotation.y = Math.PI / 2; band.position.set(px, 0.78, 0);
+      g.add(band);
+    });
+    register(x, z, 1.1);
+  }
+  function fieldProp(x, z, yaw, zone) {
+    var g = propGroup(x, z, yaw);
+    box(11, 0.22, 7.6, zone === 2 ? 0x8a5a30 : 0x7a5230, 0, 0.1, 0, g, { tex: 'ground', cast: false });
+    var cropCols = zone === 0 ? [0x57b84a, 0xf28bb4, 0x74c95e]
+      : zone === 1 ? [0x2e8b57, 0xf7d154, 0x3a9d5c]
+      : [0xe8c86a, 0xd9a94f, 0xe8722a];
+    for (var row = 0; row < 6; row++) {
+      var rz2 = -3.1 + row * 1.24;
+      box(10.4, 0.16, 0.55, 0x6a4526, 0, 0.26, rz2, g, { cast: false });
+      for (var i = 0; i < 9; i++) {
+        var px = -4.6 + i * 1.15 + rr(-0.2, 0.2);
+        if (zone === 2 && rand() < 0.4) {
+          blob(rr(0.3, 0.44), 0xe8722a, px, 0.5, rz2, g, { sy: 0.8, cast: false });
+        } else {
+          cone(rr(0.3, 0.42), rr(0.65, 0.95), 6, cropCols[(row + i) % 3], px, 0.62, rz2, g, { cast: false });
+        }
+      }
+    }
+    // scarecrow keeping watch
+    var sg = new THREE.Group(); sg.position.set(rr(-3, 3), 0, rr(-2, 2)); sg.rotation.y = rr(0, 3); g.add(sg);
+    cyl(0.06, 0.08, 2.3, 7, 0x8a5a36, 0, 1.15, 0, sg, { tex: 'wood' });
+    box(1.7, 0.09, 0.09, 0x8a5a36, 0, 1.72, 0, sg, { cast: false });
+    box(0.72, 0.95, 0.3, zone === 2 ? 0xc94f1e : 0x3a7ca8, 0, 1.35, 0, sg, { cast: false });
+    blob(0.3, 0xe8c86a, 0, 2.12, 0, sg, { smooth: true, cast: false });
+    cone(0.48, 0.34, 10, 0xd9b96a, 0, 2.42, 0, sg, { cast: false });
+    register(x, z, 6.2);
+    keepClear.push({ x: x, z: z, r: 6.2 });
+  }
+  function barnProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    box(5.2, 3.0, 4.2, 0xb84a3a, 0, 1.5, 0, g);
+    var roof = prismRoof(5.9, 1.9, 4.9, 0x8a4a34);
+    roof.position.y = 3.0; g.add(roof);
+    box(1.9, 2.2, 0.1, 0x8a3a2c, 0, 1.1, 2.13, g, { cast: false });
+    box(2.5, 0.16, 0.12, 0xfff6e0, 0, 1.1, 2.2, g, { rz: 0.72, cast: false });
+    box(2.5, 0.16, 0.12, 0xfff6e0, 0, 1.1, 2.2, g, { rz: -0.72, cast: false });
+    windowPane(0.6, 0.6, 0, 3.6, 2.28, g);
+    cyl(0.95, 1.05, 4.6, 14, 0xc9d4da, 3.6, 2.3, -0.6, g, { flat: true, tex: 'stone' });
+    cone(1.15, 0.95, 14, 0x9aa4ac, 3.6, 5.05, -0.6, g);
+    register(x, z, 4.4);
+    keepClear.push({ x: x, z: z, r: 4.6 });
+    return g;
+  }
+  function beehiveProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    for (var i = 0; i < 3; i++) box(0.85 - i * 0.1, 0.34, 0.85 - i * 0.1, i % 2 ? 0xf7d154 : 0xe8b83a, 0, 0.2 + i * 0.36, 0, g, { cast: false });
+    cone(0.62, 0.4, 4, 0x8a5a36, 0, 1.45, 0, g, { ry: Math.PI / 4, cast: false });
+    register(x, z, 0.8);
+  }
+  function potsProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    [[0, 0, 0.55], [0.85, 0.3, 0.42], [-0.7, 0.45, 0.36]].forEach(function (pt) {
+      cyl(pt[2] * 0.62, pt[2], pt[2] * 1.7, 11, pick([0xc65a36, 0xb85c33, 0xd9734a]),
+        pt[0], pt[2] * 0.85, pt[1], g, { flat: true });
+      blob(pt[2] * 0.5, 0x3f9e4d, pt[0], pt[2] * 1.85, pt[1], g, { sy: 0.7, cast: false });
+    });
+    register(x, z, 1.1);
+  }
+  function sledProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    [-0.42, 0.42].forEach(function (px) {
+      box(0.09, 0.14, 1.9, 0xc93a32, px, 0.16, 0, g, { cast: false });
+      box(0.09, 0.14, 0.6, 0xc93a32, px, 0.34, 1.05, g, { rx: -0.7, cast: false });
+    });
+    for (var i = 0; i < 5; i++) box(1.05, 0.08, 0.3, 0xa8763e, 0, 0.36, -0.75 + i * 0.38, g, { tex: 'wood', cast: false });
+    register(x, z, 1.1);
+  }
+  function benchProp(x, z, yaw) {
+    var g = propGroup(x, z, yaw);
+    box(1.9, 0.1, 0.55, 0xa8763e, 0, 0.52, 0, g, { tex: 'wood' });
+    box(1.9, 0.5, 0.09, 0xb57a45, 0, 0.95, -0.3, g, { rx: -0.16, tex: 'wood' });
+    [-0.8, 0.8].forEach(function (px) { box(0.12, 0.52, 0.5, 0x2f4f4f, px, 0.26, 0, g, { cast: false }); });
+    register(x, z, 1.1);
+  }
+
+  // ---------- ambient life builders ----------
+  var SKIN_TONES = [0xf2c9a0, 0xe0ac82, 0xc98a5e, 0x9a6a44, 0x7a5232];
+  var CLOTH_COLS = [0xe86a5a, 0x3a7ca8, 0x57a85a, 0xf2b84b, 0xb48ce8, 0xe87aa8, 0x2a9d8f, 0xf28c28];
+  function makeVillager(x, z, doorX, doorZ, zone) {
+    var g = new THREE.Group();
+    var cloth = pick(CLOTH_COLS), cloth2 = pick(CLOTH_COLS);
+    var dress = rand() < 0.55;
+    if (dress) cone(0.42, 1.05, 10, cloth, 0, 0.55, 0, g, { cast: false });
+    else {
+      cyl(0.26, 0.32, 0.85, 9, cloth, 0, 0.95, 0, g, { cast: false });
+      [-0.14, 0.14].forEach(function (px) { cyl(0.09, 0.11, 0.62, 7, cloth2, px, 0.31, 0, g, { cast: false }); });
+    }
+    blob(0.27, pick(SKIN_TONES), 0, 1.52, 0, g, { smooth: true, cast: false });
+    if (zone === 4) {
+      cone(0.3, 0.42, 9, cloth2, 0, 1.82, 0, g, { cast: false });
+      blob(0.11, 0xffffff, 0, 2.05, 0, g, { smooth: true, cast: false });
+      var scarf = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.09, 7, 14), mat(0xe03a2e, { flat: true }));
+      scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.3; g.add(scarf);
+    } else if (zone === 3) {
+      cyl(0.42, 0.46, 0.07, 12, 0xe8d9ae, 0, 1.74, 0, g, { cast: false });
+      blob(0.26, 0xfff6e0, 0, 1.8, 0, g, { smooth: true, sy: 0.75, cast: false });
+    } else if (rand() < 0.6) {
+      cyl(0.44, 0.47, 0.06, 12, 0xe8c86a, 0, 1.73, 0, g, { cast: false });
+      cone(0.27, 0.26, 10, 0xd9b96a, 0, 1.86, 0, g, { cast: false });
+    } else {
+      blob(0.28, pick([0x4a3421, 0x2a1c12, 0x8a5a36, 0xd9c49a]), 0, 1.62, -0.04, g,
+        { smooth: true, sy: 0.8, cast: false });
+    }
+    function arm(side) {
+      var a = new THREE.Group(); a.position.set(side * 0.32, 1.28, 0);
+      cyl(0.07, 0.08, 0.62, 7, cloth, 0, -0.28, 0, a, { cast: false });
+      blob(0.09, 0xf2c9a0, 0, -0.62, 0, a, { smooth: true, cast: false });
+      a.rotation.z = side * 0.28;
+      g.add(a);
+      return a;
+    }
+    var armL = arm(-1), armR = arm(1);
+    g.position.set(x, groundHeightAt(x, z), z);
+    g.rotation.y = rr(0, Math.PI * 2);
+    ambientGroup.add(g);
+    var v = {
+      obj: g, armL: armL, armR: armR, homeX: x, homeZ: z,
+      doorX: doorX, doorZ: doorZ, state: 'idle', phase: rr(0, 9), calm: 0, yaw: g.rotation.y
+    };
+    villagers.push(v);
+    return v;
+  }
+  function makeAnimal(kind, x, z, zone) {
+    var g = new THREE.Group();
+    var conf = {
+      sheep: { body: 0xf6f0e2, head: 0x5a4632, s: 0.92, leg: 0x5a4632 },
+      deer: { body: 0xb07a4a, head: 0xa8763e, s: 1.12, leg: 0x8a5a36 },
+      goat: { body: 0xe8dcc4, head: 0xd9c8a8, s: 0.85, leg: 0x9a8464 },
+      hare: { body: 0xffffff, head: 0xf4f8fa, s: 0.52, leg: 0xe2ecf2 }
+    }[kind];
+    var s = conf.s * rr(0.88, 1.08);
+    blob(1, conf.body, 0, 0.98, 0, g, { smooth: true, sx: 0.52, sy: 0.56, sz: 0.95, cast: false });
+    if (kind === 'sheep') {
+      for (var wi = 0; wi < 6; wi++) {
+        blob(rr(0.3, 0.44), 0xfffaf0, rr(-0.34, 0.34), rr(1.12, 1.42), rr(-0.7, 0.7), g,
+          { smooth: true, cast: false });
+      }
+    }
+    if (kind === 'deer') {
+      [[-0.46, 1.24, 0.3], [0.46, 1.16, -0.3], [-0.44, 1.05, -0.55], [0.44, 1.3, 0.55]].forEach(function (sp) {
+        blob(0.12, 0xfff6e0, sp[0], sp[1], sp[2], g, { smooth: true, sy: 0.55, cast: false });
+      });
+    }
+    var head = new THREE.Group(); head.position.set(0, 1.22, 0.88); g.add(head);
+    if (kind === 'deer' || kind === 'goat') cyl(0.15, 0.24, 0.8, 7, conf.body, 0, 0.22, 0.08, head, { rx: 0.55, cast: false });
+    blob(1, conf.head, 0, 0.52, 0.3, head, { smooth: true, sx: 0.27, sy: 0.32, sz: 0.46, cast: false });
+    blob(0.08, 0x2a1c12, 0, 0.48, 0.74, head, { smooth: true, cast: false });
+    [-1, 1].forEach(function (sd) {
+      blob(0.055, 0x2a1c12, sd * 0.22, 0.62, 0.52, head, { smooth: true, cast: false });
+      if (kind === 'hare') {
+        cone(0.09, 0.72, 6, 0xffffff, sd * 0.13, 1.05, 0.18, head, { rz: sd * -0.16, sz: 0.45, cast: false });
+        cone(0.05, 0.5, 6, 0xf7b1cb, sd * 0.13, 1.02, 0.24, head, { rz: sd * -0.16, sz: 0.3, cast: false });
+      } else if (kind === 'deer') {
+        cone(0.13, 0.42, 6, conf.body, sd * 0.34, 0.72, 0.16, head, { rz: sd * -1.1, sz: 0.45, cast: false });
+        cyl(0.03, 0.045, 0.8, 5, 0xd8c2a0, sd * 0.2, 1.05, 0.1, head, { rz: sd * -0.45, cast: false });
+        cyl(0.022, 0.032, 0.45, 5, 0xd8c2a0, sd * 0.34, 1.18, 0.1, head, { rz: sd * -0.95, cast: false });
+      } else if (kind === 'goat') {
+        cone(0.07, 0.5, 6, 0xb8a888, sd * 0.16, 0.92, 0.12, head, { rz: sd * -0.5, rx: -0.5, cast: false });
+        cone(0.11, 0.36, 6, conf.body, sd * 0.32, 0.6, 0.2, head, { rz: sd * -1.2, sz: 0.45, cast: false });
+      } else {
+        cone(0.1, 0.34, 6, conf.head, sd * 0.3, 0.58, 0.22, head, { rz: sd * -1.25, sz: 0.45, cast: false });
+      }
+    });
+    if (kind === 'goat') cone(0.09, 0.34, 6, 0xffffff, 0, 0.18, 0.55, head, { rx: 2.9, cast: false });
+    var legs = [];
+    [[-0.3, 0.58], [0.3, 0.58], [-0.3, -0.58], [0.3, -0.58]].forEach(function (pt) {
+      var leg = new THREE.Group(); leg.position.set(pt[0], 0.78, pt[1]);
+      cyl(0.075, 0.06, 0.78, 6, conf.leg, 0, -0.39, 0, leg, { cast: false });
+      g.add(leg); legs.push(leg);
+    });
+    cone(0.15, 0.5, 6, kind === 'deer' ? 0xe8d0ae : conf.body, 0, 1.18, -0.98, g,
+      { rx: kind === 'goat' ? -0.7 : 2.55, cast: false });
+    g.scale.set(s, s, s);
+    g.position.set(x, groundHeightAt(x, z), z);
+    g.rotation.y = rr(0, Math.PI * 2);
+    ambientGroup.add(g);
+    var a = {
+      obj: g, head: head, legs: legs, kind: kind, homeX: x, homeZ: z,
+      vx: 0, vz: 0, phase: rr(0, 9), yaw: g.rotation.y, graze: rr(0, 9)
+    };
+    animals.push(a);
+    return a;
+  }
+
+  // ---------- village clusters ----------
+  var VILLAGE_THEMES = [
+    { wall: [0xfff4e0, 0xffe8ec], roof: [0xe86a2e, 0xe86a8a], animal: 'sheep', field: true },
+    { wall: [0xfff4e0, 0xfff8e8], roof: [0x2e7d46, 0xe86a2e], animal: 'deer', field: true },
+    { wall: [0xfff0d8, 0xffe4c8], roof: [0xd95f2a, 0xa83e1f], animal: 'sheep', field: true },
+    { wall: [0xf0d9ae, 0xffe8c8], roof: [0xd9a94f, 0xc9973f], animal: 'goat', field: false },
+    { wall: [0xf4f9fc, 0xfff4e0], roof: [0xe8f2f8, 0xdceef8], animal: 'hare', field: false }
+  ];
+  var villageCount = 0;
+  function localPoint(t, side, along, out) {
+    var tt = t + along / curveLen;
+    var ss = side + Math.sign(side) * out;
+    var p = posAt(tt, ss, 0);
+    var f = frameAt(tt);
+    return {
+      x: p.x, z: p.z, t: tt, side: ss,
+      yawToRoad: Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side)),
+      yawAlong: f.yaw
+    };
+  }
+  function chimneySmoke(group, s) {
+    group.updateMatrixWorld(true);
+    var v = new THREE.Vector3(3.4 * s * 0.28, 2.2 * s + 2.3 * s, -3.0 * s * 0.18);
+    group.localToWorld(v);
+    smokeEmitters.push({ x: v.x, y: v.y, z: v.z });
+  }
+  function villageCluster(zone, t, side) {
+    var theme = VILLAGE_THEMES[zone];
+    var anchor = null;
+    var tries = [[0, 0], [0.0025, 0], [-0.0025, 0], [0.005, 2], [-0.005, 2], [0, 4], [0.0075, 3], [-0.0075, 3]];
+    for (var ti = 0; ti < tries.length && !anchor; ti++) {
+      var cand = localPoint(t, side, tries[ti][0] * curveLen, tries[ti][1]);
+      var scan = scanRoad(cand.x, cand.z);
+      if (scan.zone !== zone || scan.dist < 10) continue;
+      if (groundHeightAt(cand.x, cand.z) > 0.35) continue;
+      if (!waterClear(cand.x, cand.z, 7) || !spotFree(cand.x, cand.z, 5.5)) continue;
+      if (enemyDist(cand.x, cand.z) < 16.5) continue;
+      var bossClear = true;
+      enemyPts.forEach(function (e) {
+        if (e.kind !== 'boss') return;
+        var bdx = e.x - cand.x, bdz = e.z - cand.z;
+        if (bdx * bdx + bdz * bdz < 30 * 30) bossClear = false;
+      });
+      if (!bossClear) continue;
+      anchor = cand;
+    }
+    if (!anchor) return;
+    villageCount++;
+    register(anchor.x, anchor.z, 2.5);
+    keepClear.push({ x: anchor.x, z: anchor.z, r: 5 });
+    var at = anchor.t, aside = anchor.side;
+    var door = null;
+    // two homes (cottages, or huts + stalls in the desert)
+    [[-5.6, 2.6], [5.8, 3.4]].forEach(function (off, hi3) {
+      var hp = localPoint(at, aside, off[0], off[1]);
+      if (!spotFree(hp.x, hp.z, 3.0) || !waterClear(hp.x, hp.z, 3)) return;
+      if (zone === 3) {
+        if (hi3 === 0) thatchedHut(hp.t, hp.side);
+        else marketStall(hp.t, hp.side, pick(['#e03a2e', '#2a9d8f', '#9b59b6']), '#fff6e0');
+      } else {
+        var s = rr(0.88, 1.05);
+        var cg = cottage(hp.t, hp.side, theme.wall[hi3 % 2], theme.roof[hi3 % 2], s);
+        chimneySmoke(cg, s);
+        if (!door) {
+          var dp = localPoint(at, aside, off[0], off[1] - 3.4);
+          door = { x: dp.x, z: dp.z };
+        }
+      }
+    });
+    if (!door) { var dp2 = localPoint(at, aside, -5.6, -0.6); door = { x: dp2.x, z: dp2.z }; }
+    function place(along, out, r, builder) {
+      var pp = localPoint(at, aside, along, out);
+      if (!spotFree(pp.x, pp.z, r) || !waterClear(pp.x, pp.z, r)) return null;
+      if (groundHeightAt(pp.x, pp.z) > 0.6) return null;
+      builder(pp);
+      return pp;
+    }
+    place(2.9, -3.4, 1.5, function (pp) { wellProp(pp.x, pp.z, pp.yawToRoad); });
+    place(-9.5, -0.5, 2.0, function (pp) {
+      cartProp(pp.x, pp.z, pp.yawAlong + rr(-0.25, 0.25),
+        zone === 2 ? 'pumpkin' : zone === 4 ? 'crates' : 'hay');
+    });
+    place(9.8, 1.2, 2.2, function (pp) { laundryProp(pp.x, pp.z, pp.yawAlong); });
+    place(-1.8, 3.8, 1.2, function (pp) { barrelsProp(pp.x, pp.z, rr(0, 3)); });
+    place(2.4, 4.6, 1.4, function (pp) { cratesProp(pp.x, pp.z, rr(0, 3)); });
+    place(-10.5, 4.5, 1.4, function (pp) { woodpileProp(pp.x, pp.z, pp.yawAlong, zone === 4); });
+    if (zone === 0 || zone === 1) place(12.5, 5.5, 0.9, function (pp) { beehiveProp(pp.x, pp.z, rr(0, 3)); });
+    if (zone === 3) {
+      place(1.5, -1.5, 1.2, function (pp) { potsProp(pp.x, pp.z, rr(0, 3)); });
+      place(-13, 2, 2.8, function (pp) { marketStall(pp.t, pp.side, '#f28c28', '#fff6e0'); });
+    }
+    if (zone === 4) place(8.5, -1.8, 1.2, function (pp) { sledProp(pp.x, pp.z, pp.yawAlong + 0.4); });
+    if (zone === 1) place(-3.5, -4.6, 1.2, function (pp) { benchProp(pp.x, pp.z, pp.yawToRoad); });
+    // farm field or barn behind the homes
+    if (theme.field) {
+      var fp = localPoint(at, aside, rr(-2, 2), 11.5);
+      if (spotFree(fp.x, fp.z, 6.4) && waterClear(fp.x, fp.z, 6) && groundHeightAt(fp.x, fp.z) < 0.5) {
+        fieldProp(fp.x, fp.z, fp.yawAlong, zone);
+        var hb = localPoint(at, aside, 8.5, 9.5);
+        if (spotFree(hb.x, hb.z, 1.2)) hayBaleProp(hb.x, hb.z, rr(0, 3));
+        var hb2 = localPoint(at, aside, -8.8, 10.5);
+        if (spotFree(hb2.x, hb2.z, 1.2)) hayBaleProp(hb2.x, hb2.z, rr(0, 3));
+      } else {
+        var bp = localPoint(at, aside, 0, 10);
+        if (spotFree(bp.x, bp.z, 4.6) && waterClear(bp.x, bp.z, 4)) barnProp(bp.x, bp.z, bp.yawToRoad);
+      }
+    }
+    // signpost + lanterns where the village meets the road
+    var sp = localPoint(at, aside, -7, -(Math.abs(aside) - 5.0));
+    if (enemyDist(sp.x, sp.z) > 15 && spotFree(sp.x, sp.z, 0.7)) {
+      signpostProp(sp.x, sp.z, sp.yawToRoad, theme.roof[0], theme.wall[0]);
+    }
+    [-11, 11].forEach(function (along) {
+      var lp = localPoint(at, aside, along, -(Math.abs(aside) - 5.1));
+      if (enemyDist(lp.x, lp.z) > 15 && spotFree(lp.x, lp.z, 0.8)) lamppost(lp.t, lp.side);
+    });
+    // villagers going about their day
+    [[0, -5.2], [7.5, -0.5], [-7.8, -2.6]].forEach(function (off) {
+      var vp = localPoint(at, aside, off[0] + rr(-1, 1), off[1] + rr(-0.8, 0.8));
+      makeVillager(vp.x, vp.z, door.x, door.z, zone);
+    });
+    // animals in a little paddock beside the village
+    var pad = localPoint(at, aside, -14.5, 6.5);
+    if (waterClear(pad.x, pad.z, 5) && groundHeightAt(pad.x, pad.z) < 0.8 && enemyDist(pad.x, pad.z) > 18) {
+      var nA = theme.animal === 'deer' ? 3 : 4;
+      for (var ai2 = 0; ai2 < nA; ai2++) {
+        makeAnimal(theme.animal, pad.x + rr(-3.4, 3.4), pad.z + rr(-3, 3), zone);
+      }
+      fenceRun(at - 18.5 / curveLen, at - 10.5 / curveLen,
+        aside + Math.sign(aside) * 2.2, zone === 4 ? 0xdceef8 : 0xf3e0c2);
+    }
+  }
+  villageCluster(0, 0.045, -14);
+  villageCluster(0, 0.112, 14.5);
+  villageCluster(1, 0.252, 14);
+  villageCluster(1, 0.345, -14.5);
+  villageCluster(2, 0.442, -14);
+  villageCluster(2, 0.548, 14.5);
+  villageCluster(3, 0.642, -14);
+  villageCluster(3, 0.738, 14.5);
+  villageCluster(4, 0.848, 14);
+  villageCluster(4, 0.928, -14.5);
+  // enrich the existing lone cottages so they read as lived-in too
+  var EXISTING_COTTAGES = [
+    [0, 0.035, -10], [0, 0.062, 11], [0, 0.125, 10.5], [0, 0.142, -11], [0, 0.175, -11],
+    [1, 0.245, -11], [1, 0.335, 11], [1, 0.38, -11],
+    [2, 0.425, 10.5], [2, 0.44, -11], [2, 0.51, 11], [2, 0.575, -10.5], [2, 0.58, 11],
+    [4, 0.825, 11], [4, 0.85, -11], [4, 0.915, 11], [4, 0.925, -10.5], [4, 0.975, 11]
+  ];
+  EXISTING_COTTAGES.forEach(function (c, ci) {
+    var zone = c[0], t = c[1], side = c[2];
+    var cp = posAt(t, side, 0);
+    keepClear.push({ x: cp.x, z: cp.z, r: 3.6 });
+    var f = frameAt(t);
+    var yawToRoad = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
+    var g = new THREE.Group();
+    g.position.copy(cp); g.rotation.y = yawToRoad; g.updateMatrixWorld(true);
+    chimneySmoke(g, 1);
+    [[4.9, 1.2, 'barrels'], [-4.9, 0.8, 'wood'], [5.4, -1.6, 'laundry'], [-5.6, -1.2, 'crates']]
+      .forEach(function (off, oi) {
+        if ((ci + oi) % 2 !== 0) return;
+        var pp = localPoint(t, side, off[0], off[1]);
+        if (!spotFree(pp.x, pp.z, 1.15) || !waterClear(pp.x, pp.z, 1.2)) return;
+        if (off[2] === 'barrels') barrelsProp(pp.x, pp.z, rr(0, 3));
+        else if (off[2] === 'wood') woodpileProp(pp.x, pp.z, pp.yawAlong, zone === 4);
+        else if (off[2] === 'laundry') laundryProp(pp.x, pp.z, pp.yawAlong);
+        else cratesProp(pp.x, pp.z, rr(0, 3));
+      });
+    if (ci % 2 === 0) {
+      var vp = localPoint(t, side, rr(-3, 3), -4.6);
+      var dp = localPoint(t, side, 0, -2.6);
+      makeVillager(vp.x, vp.z, dp.x, dp.z, zone);
+    }
+  });
+  // extra lanterns + signposts along the road (clear of every enemy)
+  for (var lz = 0; lz < 5; lz++) {
+    for (var li = 0; li < 7; li++) {
+      var lt = lz * 0.2 + 0.018 + li * 0.027;
+      var lside = (li % 2 ? 1 : -1) * 5.1;
+      var lp2 = posAt(lt, lside, 0);
+      if (circDistT(lt, BRIDGE_T) < 0.012) continue;
+      if (enemyDist(lp2.x, lp2.z) < 17 || !spotFree(lp2.x, lp2.z, 0.8)) continue;
+      if (li % 3 === 2) {
+        var lf = frameAt(lt);
+        signpostProp(lp2.x, lp2.z,
+          Math.atan2(-lf.right.x * Math.sign(lside), -lf.right.z * Math.sign(lside)),
+          VILLAGE_THEMES[lz].roof[0], 0xfff6e0);
+      } else lamppost(lt, lside);
+    }
+  }
+  // a few more fence runs framing pastures
+  [[0, 0.082, -4.7], [1, 0.305, 4.7], [2, 0.495, 4.7], [3, 0.7, -4.7], [4, 0.87, 4.7]].forEach(function (fr) {
+    var mid = posAt(fr[1] + 0.011, fr[2], 0);
+    if (enemyDist(mid.x, mid.z) > 20) {
+      fenceRun(fr[1], fr[1] + 0.022, fr[2], fr[0] === 4 ? 0xdceef8 : fr[0] === 3 ? 0xc9a870 : 0xf3e0c2);
+    }
+  });
+  // free-roaming pasture groups away from the villages
+  [[0, 'sheep', 0.088, 15], [1, 'deer', 0.288, -16], [2, 'deer', 0.505, -16],
+   [3, 'goat', 0.688, 15], [4, 'hare', 0.888, -14], [0, 'sheep', 0.168, 15],
+   [1, 'sheep', 0.372, 15], [4, 'hare', 0.962, 14]].forEach(function (spec) {
+    var pp = posAt(spec[2], spec[3], 0);
+    if (!waterClear(pp.x, pp.z, 5) || enemyDist(pp.x, pp.z) < 18) return;
+    var n = spec[1] === 'deer' ? 3 : 4;
+    for (var i = 0; i < n; i++) makeAnimal(spec[1], pp.x + rr(-3.6, 3.6), pp.z + rr(-3.2, 3.2), spec[0]);
+  });
+
+  // ---------- background forest (instanced, on hills and far banks) ----------
+  var FOREST_PAL = [
+    { pine: [0x2e7d46, 0x237a4b], round: [0xf49ac1, 0x74c95e, 0x57b84a, 0xf7b1cb] },
+    { pine: [0x17603c, 0x1d7046, 0x124f33], round: [0x237a4b, 0x2e8b57] },
+    { pine: [0x2c5c3a, 0x376b42], round: [0xe0641f, 0xc94f1e, 0xe8930c, 0xb85c33] },
+    { pine: [0x7a9a52, 0x8aa860], round: [0xa8b86a, 0x8aa860] },
+    { pine: [0x256b52, 0x2c7a5c, 0xdceef8], round: [0xbcdcf0, 0x8fbcd6] }
+  ];
+  function scatterInstanced(zone, count, sideMin, sideMax, roadMin, spotR, place) {
+    var done = 0, tries = 0;
+    while (done < count && tries < count * 4) {
+      tries++;
+      var t = zone * 0.2 + rand() * 0.2;
+      if (circDistT(t, BRIDGE_T) < 0.016) continue;
+      var side = (rand() < 0.58 ? -1 : 1) * (sideMin + Math.pow(rand(), 1.35) * (sideMax - sideMin));
+      var p = posAt(t, side, 0);
+      if (Math.abs(p.x) > 635 || Math.abs(p.z) > 535) continue;
+      if (inRiver(p.x, p.z, 1.5)) continue;
+      var scan = scanRoad(p.x, p.z);
+      if (scan.zone !== zone || scan.dist < roadMin) continue;
+      if (!waterClear(p.x, p.z, 0.6)) continue;
+      if (!keepClearOk(p.x, p.z, 0)) continue;
+      if (spotR > 0 && !spotFree(p.x, p.z, spotR)) continue;
+      place(t, p.x, p.z);
+      done++;
+    }
+  }
+  for (var fz = 0; fz < 5; fz++) {
+    (function (zone) {
+      var pal = FOREST_PAL[zone];
+      var pineCount = [70, 190, 70, 14, 170][zone];
+      var roundCount = [120, 80, 140, 12, 26][zone];
+      scatterInstanced(zone, pineCount, 14, 52, 8, 1.5, function (t, x, z) {
+        var s = rr(0.95, 1.75), y = groundHeightAt(x, z) - 0.25;
+        var col = pick(pal.pine);
+        addDetail('pineTop', t, x, y, z, col, s, s * rr(0.92, 1.15), s);
+        addDetail('pineTrunk', t, x, y, z, 0x7a4a2c, s, s, s);
+        register(x, z, 1.7);
+      });
+      scatterInstanced(zone, roundCount, 13, 50, 8, 1.5, function (t, x, z) {
+        var s = rr(0.9, 1.6), y = groundHeightAt(x, z) - 0.25;
+        addDetail('roundTop', t, x, y, z, pick(pal.round), s * rr(0.9, 1.2), s, s * rr(0.9, 1.2));
+        addDetail('roundTrunk', t, x, y, z, 0x7a4a2c, s, s, s);
+        register(x, z, 1.7);
+      });
+    })(fz);
+  }
+
+  // ---------- ground-detail layer (thousands of small instances) ----------
+  var DETAIL_PAL = [
+    { tuft: [0x57b84a, 0x74c95e, 0x3f9e4d, 0x8fce62], flower: [0xf28bb4, 0xffffff, 0xf7d154, 0xe86a8a, 0xb48ce8],
+      bush: [0x4da653, 0x67b85c, 0xf0a8c0], rock: [0xa8b0a4, 0x98a294, 0xb8beb0], dirt: [0xa8895c, 0x9a7a4e], puddle: 0x9ad2e2 },
+    { tuft: [0x2e8b57, 0x3a9d5c, 0x237a4b], flower: [0xe03a2e, 0xffffff, 0xf28c28, 0xf7d154],
+      bush: [0x1d7046, 0x2e8b57, 0x237a4b], rock: [0x8a9a8a, 0x7a8a7c], dirt: [0x8a6c44, 0x7a5c38], puddle: 0x8ac8da },
+    { tuft: [0xc98a3a, 0xb87a2e, 0xd9a94f], flower: [0xe0641f, 0xc94f1e, 0xe8930c, 0xa83e1f],
+      bush: [0xb85c33, 0xa83e1f, 0xd9761f], rock: [0xa08a72, 0x8f7a62], dirt: [0x9a6c3c, 0x8a5a30], puddle: 0xa8c8d2 },
+    { tuft: [0xd9b96a, 0xc9a94f, 0xb8a86a], flower: [0xf28bb4, 0xe86a8a, 0xf7d154],
+      bush: [0x9aa86a, 0x8a9a5e, 0xb0ac7a], rock: [0xb07a4a, 0x9c6a42, 0xc08a58], dirt: [0xc9a05e, 0xb89050], puddle: 0x7fc8dc },
+    { tuft: [0xbfe0f2, 0xd8ecf8, 0xa8d4ec], flower: [0xffffff, 0xeaf4fa, 0xdceef8],
+      bush: [0x2c7a5c, 0xdceef8, 0x256b52], rock: [0x9aa8b2, 0x8a9aa8], dirt: [0xc4d8e4, 0xb4cce0], puddle: 0xa8d4ec }
+  ];
+  for (var dz = 0; dz < 5; dz++) {
+    (function (zone) {
+      var pal = DETAIL_PAL[zone];
+      // grass tufts / dry shrubs / ice shards everywhere
+      scatterInstanced(zone, 1500, 3.7, 34, 3.7, 0, function (t, x, z) {
+        var s = rr(0.75, 1.7);
+        addDetail(zone === 1 && rand() < 0.4 ? 'fern' : 'tuft', t, x,
+          groundHeightAt(x, z) + 0.04, z, pick(pal.tuft), s, s * rr(0.8, 1.5), s);
+      });
+      // flowers (spring/summer), fallen leaves (autumn), snow patches (winter)
+      scatterInstanced(zone, 680, 3.7, 28, 3.7, 0, function (t, x, z) {
+        var y = groundHeightAt(x, z);
+        if (zone === 2 || zone === 4) {
+          var s = rr(0.28, 0.62);
+          addDetail('disc', t, x, y + 0.14, z, pick(pal.flower), s * rr(1, 1.5), 1, s, rr(0, 3));
+        } else {
+          var fs = rr(0.8, 1.5);
+          addDetail('stem', t, x, y + 0.04, z, 0x3f9e4d, fs, fs, fs);
+          addDetail('flower', t, x, y + 0.04, z, pick(pal.flower), fs, fs * 0.85, fs);
+        }
+      });
+      // bushes and ferns, kept back from the road so nothing is hidden
+      scatterInstanced(zone, 270, 5.4, 30, 5.2, 0.9, function (t, x, z) {
+        var s = zone === 3 ? rr(0.3, 0.6) : rr(0.45, 0.95);
+        addDetail('bush', t, x, groundHeightAt(x, z) + s * 0.55, z, pick(pal.bush),
+          s * rr(1, 1.4), s * rr(0.7, 0.95), s * rr(1, 1.3));
+      });
+      // pebbles and scattered rocks
+      scatterInstanced(zone, 340, 3.8, 32, 3.8, 0, function (t, x, z) {
+        var s = rr(0.14, 0.5);
+        addDetail('pebble', t, x, groundHeightAt(x, z) + s * 0.4, z, pick(pal.rock),
+          s * rr(1, 1.5), s * rr(0.55, 0.85), s * rr(0.9, 1.3));
+      });
+      // dirt patches, worn edges and puddles
+      scatterInstanced(zone, 110, 3.2, 22, 3.1, 0, function (t, x, z) {
+        var y = groundHeightAt(x, z);
+        if (y > 0.25) return;
+        var puddle = zone !== 3 && rand() < 0.22;
+        var s = rr(0.45, 1.15);
+        addDetail('disc', t, x, y + 0.145, z, puddle ? pal.puddle : pick(pal.dirt),
+          s * rr(1.1, 1.7), 1, s * rr(0.7, 1), rr(0, 3));
+        if (puddle && rand() < 0.6) {
+          addDetail('disc', t, x + rr(-0.4, 0.4), y + 0.16, z + rr(-0.4, 0.4), 0xeaf8fc,
+            s * 0.5, 1, s * 0.22, rr(0, 3));
+        }
+      });
+      // season specials: mushrooms, barrel cacti, bare twigs, snow drifts
+      scatterInstanced(zone, 170, 4.2, 28, 4.2, 0, function (t, x, z) {
+        var y = groundHeightAt(x, z);
+        if (zone === 3) {
+          var cs = rr(0.55, 1.1);
+          addDetail('barrel', t, x, y + 0.02, z, pick([0x2e9d5c, 0x35a864, 0x27804f]), cs, cs * 1.2, cs);
+          if (rand() < 0.5) addDetail('flower', t, x, y + cs * 0.85, z, pick(pal.flower), 0.7, 0.6, 0.7);
+        } else if (zone === 4) {
+          if (rand() < 0.55) {
+            var ds = rr(0.7, 1.7);
+            addDetail('bush', t, x, y + ds * 0.16, z, 0xffffff, ds * 1.35, ds * 0.34, ds);
+          } else {
+            var ts = rr(0.8, 1.6);
+            addDetail('twig', t, x, y + 0.03, z, pick([0x6a4e34, 0x7a5c40]), ts, ts, ts,
+              rr(0, 3), rr(-0.4, 0.4), rr(-0.4, 0.4));
+          }
+        } else if (zone === 2 && rand() < 0.45) {
+          var ts2 = rr(0.9, 1.8);
+          addDetail('twig', t, x, y + 0.03, z, pick([0x7a4a2c, 0x8a5a36]), ts2, ts2, ts2,
+            rr(0, 3), rr(-0.45, 0.45), rr(-0.45, 0.45));
+        } else if (rand() < 0.55) {
+          var ms = rr(0.75, 1.6);
+          addDetail('mushStem', t, x, y + 0.03, z, 0xfff2dc, ms, ms, ms);
+          addDetail('mushCap', t, x, y + 0.03, z,
+            pick([0xe03a2e, 0xe8722a, 0xc94f1e, 0xf28c28]), ms, ms, ms);
+        } else {
+          var fs2 = rr(0.9, 1.6);
+          addDetail('fern', t, x, y + 0.04, z, pick(pal.tuft), fs2, fs2, fs2);
+        }
+      });
+    })(dz);
+  }
+  buildDetailMeshes();
+
+  // ---------- distant backdrop rings (follow the castle, in fog) ----------
+  var backdropMats = {
+    forest: new THREE.MeshLambertMaterial({ color: 0x6fae62, map: paperTex, flatShading: true, fog: true }),
+    hill: new THREE.MeshLambertMaterial({ color: 0x9cc888, map: paperTex, flatShading: true, fog: true }),
+    peak: new THREE.MeshLambertMaterial({ color: 0xa9c8dc, map: paperTex, flatShading: true, fog: true })
+  };
+  var backdropGroup = new THREE.Group();
+  skyGroup.add(backdropGroup);
+  var forestRing;
+  (function buildBackdrop() {
+    var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(),
+      v = new THREE.Vector3(), sc = new THREE.Vector3();
+    function ring(geo, material, count, rMin, rMax, sMin, sMax, yBase, yScale) {
+      var mesh = new THREE.InstancedMesh(geo, material, count);
+      for (var i = 0; i < count; i++) {
+        var ang = i / count * Math.PI * 2 + rr(-0.05, 0.05);
+        var rad = rr(rMin, rMax);
+        var s = rr(sMin, sMax);
+        e.set(0, rr(0, 3), 0); q.setFromEuler(e);
+        v.set(Math.cos(ang) * rad, yBase, Math.sin(ang) * rad * 0.88);
+        sc.set(s * rr(0.85, 1.3), s * rr(0.85, 1.35) * (yScale || 1), s * rr(0.85, 1.3));
+        m4.compose(v, q, sc);
+        mesh.setMatrixAt(i, m4);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.frustumCulled = false;
+      mesh.castShadow = false; mesh.receiveShadow = false;
+      backdropGroup.add(mesh);
+      return mesh;
+    }
+    forestRing = ring(translated(new THREE.ConeGeometry(1.7, 5.4, 7), 2.7),
+      backdropMats.forest, 240, 84, 106, 0.75, 1.3, -0.5);
+    ring(new THREE.IcosahedronGeometry(1, 1), backdropMats.hill, 40, 76, 94, 5.5, 9, -2.4, 0.8);
+    ring(translated(new THREE.ConeGeometry(1, 1, 8), 0.5), backdropMats.peak, 26, 102, 122, 8, 13, -3);
+  })();
+
+  // ---------- sky life: bird flock, butterflies ----------
+  var flock = { obj: new THREE.Group(), birds: [] };
+  (function buildFlock() {
+    for (var i = 0; i < 9; i++) {
+      var b = new THREE.Group();
+      var col = i === 0 ? 0x4a5a6a : 0x5f7284;
+      blob(0.2, col, 0, 0, 0, b, { smooth: true, sz: 1.8, cast: false });
+      cone(0.06, 0.3, 6, 0xf28c28, 0, 0.02, 0.48, b, { rx: Math.PI / 2, cast: false });
+      function wing(sd) {
+        var w = new THREE.Group(); w.position.set(sd * 0.14, 0.06, 0);
+        box(1.05, 0.05, 0.34, col, sd * 0.55, 0, -0.05, w, { cast: false });
+        box(0.4, 0.05, 0.26, 0x33424f, sd * 1.22, 0, -0.1, w, { cast: false });
+        b.add(w);
+        return w;
+      }
+      var row = Math.ceil(i / 2), sd2 = i === 0 ? 0 : (i % 2 ? 1 : -1);
+      b.position.set(sd2 * row * 2.1, -row * 0.35, -row * 2.4);
+      flock.obj.add(b);
+      flock.birds.push({ obj: b, wl: wing(-1), wr: wing(1), phase: i * 0.7, row: row });
+    }
+    flock.obj.visible = false;
+    ambientGroup.add(flock.obj);
+  })();
+  var butterflies = [];
+  (function buildButterflies() {
+    var cols = [0xf28bb4, 0xf7d154, 0x7ac7e8, 0xf28c28, 0xb48ce8, 0xffffff];
+    for (var i = 0; i < 16; i++) {
+      var g = new THREE.Group();
+      var col = cols[i % cols.length];
+      cyl(0.035, 0.045, 0.42, 6, 0x3a2e22, 0, 0, 0, g, { rx: Math.PI / 2, cast: false });
+      function bwing(sd) {
+        var w = new THREE.Group();
+        var geo = new THREE.CircleGeometry(0.22, 10);
+        geo.scale(1.25, 0.8, 1);
+        geo.translate(sd * 0.24, 0, 0);
+        var mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+          color: col, side: THREE.DoubleSide, emissive: col, emissiveIntensity: 0.35
+        }));
+        mesh.rotation.x = -Math.PI / 2;
+        w.add(mesh);
+        g.add(w);
+        return w;
+      }
+      var wl = bwing(-1), wr = bwing(1);
+      g.visible = false;
+      ambientGroup.add(g);
+      butterflies.push({
+        obj: g, wl: wl, wr: wr, phase: rr(0, 20), radius: rr(5, 19),
+        speed: rr(0.14, 0.3) * (i % 2 ? 1 : -1), height: rr(1.7, 3.4)
+      });
+    }
+  })();
+
+  // ---------- chimney smoke, fireflies/dust, cloud shadows ----------
+  var smoke = null;
+  (function buildSmoke() {
+    var per = 6, n = smokeEmitters.length * per;
+    var positions = new Float32Array(n * 3);
+    var phases = new Float32Array(n);
+    for (var i = 0; i < n; i++) phases[i] = (i % per) / per + rr(0, 0.08);
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    var pts = new THREE.Points(geo, new THREE.PointsMaterial({
+      color: 0xf4f2ee, size: 2.3, map: spriteTex, transparent: true,
+      opacity: 0.3, depthWrite: false, sizeAttenuation: true
+    }));
+    pts.frustumCulled = false;
+    pts.visible = !reducedMotion;
+    ambientGroup.add(pts);
+    smoke = { pts: pts, phases: phases, per: per };
+  })();
+  var motes = null;
+  (function buildMotes() {
+    var n = 100;
+    var positions = new Float32Array(n * 3);
+    var base = new Float32Array(n * 3);
+    var phases = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var a = rr(0, Math.PI * 2), rad = Math.sqrt(rand()) * 26;
+      base[i * 3] = Math.cos(a) * rad;
+      base[i * 3 + 1] = rr(0.5, 5.2);
+      base[i * 3 + 2] = Math.sin(a) * rad;
+      phases[i] = rr(0, 20);
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    var pts = new THREE.Points(geo, new THREE.PointsMaterial({
+      color: 0xffe9a0, size: 0.34, map: spriteTex, transparent: true,
+      opacity: 0.7, depthWrite: false, sizeAttenuation: true,
+      blending: THREE.AdditiveBlending
+    }));
+    pts.frustumCulled = false;
+    pts.visible = !reducedMotion;
+    ambientGroup.add(pts);
+    motes = { pts: pts, base: base, phases: phases };
+  })();
+  var cloudShadows = [];
+  (function buildCloudShadows() {
+    for (var i = 0; i < 6; i++) {
+      var m = new THREE.Mesh(new THREE.CircleGeometry(1, 24),
+        new THREE.MeshBasicMaterial({
+          map: spriteTex, color: 0x14261a, transparent: true, opacity: 0.11, depthWrite: false
+        }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = 0.24;
+      m.scale.set(rr(10, 17), rr(7, 12), 1);
+      m.renderOrder = -1;
+      m.visible = !reducedMotion;
+      ambientGroup.add(m);
+      cloudShadows.push({ obj: m, ox: rr(-55, 55), oz: rr(-55, 55), speed: rr(0.8, 1.5) });
+    }
+  })();
+
+  // ---------- per-season light, sky and atmosphere ----------
+  var ATMOSPHERE = [
+    { name: 'spring morning', sun: 0xffe3b3, sunI: 1.85, sunOff: [27, 42, 18],
+      hemiSky: 0xeaf6ff, hemiGround: 0x6fae56, hemiI: 1.14, fill: 0xbfe0f2, fillI: 0.5,
+      fog: 0xd8f0e8, fogNear: 58, fogFar: 178, skyTop: 0x4aa8dc, skyMid: 0xaee3f2, skyLow: 0xfff2cf,
+      exposure: 1.16, cloud: 0xffffff, forest: 0x8fc484, hill: 0xb5d8a4, peak: 0xc4dcea,
+      ringY: 1.0, shadowOp: 0.12, mote: 0xfff0b0, moteOp: 0.55, wind: [0.7, 0.25], glow: [-72, 56, -112] },
+    { name: 'summer noon', sun: 0xfff3d6, sunI: 2.05, sunOff: [14, 62, 10],
+      hemiSky: 0xe8f7ff, hemiGround: 0x4d8f4a, hemiI: 1.24, fill: 0xcfeaf8, fillI: 0.55,
+      fog: 0xcfeef2, fogNear: 62, fogFar: 188, skyTop: 0x2f96d8, skyMid: 0x8fd4ee, skyLow: 0xeafbe8,
+      exposure: 1.2, cloud: 0xffffff, forest: 0x5f9a6c, hill: 0x8fc484, peak: 0xbcd8ea,
+      ringY: 1.05, shadowOp: 0.14, mote: 0xc8f78a, moteOp: 0.75, wind: [0.5, 0.15], glow: [-40, 86, -105] },
+    { name: 'autumn evening', sun: 0xffb066, sunI: 1.78, sunOff: [42, 25, 16],
+      hemiSky: 0xffe0c0, hemiGround: 0x9a6a34, hemiI: 1.02, fill: 0xffc9a0, fillI: 0.42,
+      fog: 0xf2d8b0, fogNear: 52, fogFar: 168, skyTop: 0x5f8fc0, skyMid: 0xf2c184, skyLow: 0xffdfae,
+      exposure: 1.15, cloud: 0xffe4c8, forest: 0xa86a3c, hill: 0xd8a860, peak: 0xccc0cc,
+      ringY: 1.0, shadowOp: 0.1, mote: 0xffc978, moteOp: 0.7, wind: [1.1, 0.4], glow: [-108, 30, -78] },
+    { name: 'desert glare', sun: 0xfff0c8, sunI: 2.18, sunOff: [18, 58, -14],
+      hemiSky: 0xfff4dc, hemiGround: 0xd9a85e, hemiI: 1.3, fill: 0xffe8c0, fillI: 0.6,
+      fog: 0xf6e2b8, fogNear: 48, fogFar: 158, skyTop: 0x63b4e0, skyMid: 0xbfe6f2, skyLow: 0xffe9bb,
+      exposure: 1.24, cloud: 0xfff6e2, forest: 0xcbb088, hill: 0xe6cc9c, peak: 0xdcc6ac,
+      ringY: 0.55, shadowOp: 0.13, mote: 0xf0d49a, moteOp: 0.65, wind: [1.9, 0.7], glow: [-55, 82, -100] },
+    { name: 'winter overcast', sun: 0xe8f0f8, sunI: 1.38, sunOff: [30, 31, 20],
+      hemiSky: 0xeef4fa, hemiGround: 0xb8c8d4, hemiI: 1.36, fill: 0xd8e8f4, fillI: 0.72,
+      fog: 0xe4eef4, fogNear: 46, fogFar: 152, skyTop: 0x9fc0d8, skyMid: 0xcfe0ec, skyLow: 0xf4f8fa,
+      exposure: 1.09, cloud: 0xe8f0f6, forest: 0xaecddc, hill: 0xd8eaf4, peak: 0xeaf4fa,
+      ringY: 1.1, shadowOp: 0.05, mote: 0xffffff, moteOp: 0.4, wind: [1.3, 0.5], glow: [-78, 42, -104] }
+  ];
+  function atmoState(preset) {
+    return {
+      sun: new THREE.Color(preset.sun), sunI: preset.sunI,
+      sunOff: new THREE.Vector3(preset.sunOff[0], preset.sunOff[1], preset.sunOff[2]),
+      hemiSky: new THREE.Color(preset.hemiSky), hemiGround: new THREE.Color(preset.hemiGround),
+      hemiI: preset.hemiI, fill: new THREE.Color(preset.fill), fillI: preset.fillI,
+      fog: new THREE.Color(preset.fog), fogNear: preset.fogNear, fogFar: preset.fogFar,
+      skyTop: new THREE.Color(preset.skyTop), skyMid: new THREE.Color(preset.skyMid),
+      skyLow: new THREE.Color(preset.skyLow), exposure: preset.exposure,
+      cloud: new THREE.Color(preset.cloud), forest: new THREE.Color(preset.forest),
+      hill: new THREE.Color(preset.hill), peak: new THREE.Color(preset.peak),
+      ringY: preset.ringY, shadowOp: preset.shadowOp,
+      mote: new THREE.Color(preset.mote), moteOp: preset.moteOp,
+      wind: new THREE.Vector2(preset.wind[0], preset.wind[1]),
+      glow: new THREE.Vector3(preset.glow[0], preset.glow[1], preset.glow[2])
+    };
+  }
+  var atmoCur = atmoState(ATMOSPHERE[0]);
+  var atmoTarget = atmoState(ATMOSPHERE[0]);
+  var atmoInit = false;
+  function setStageAtmosphere(stageIdx) {
+    var next = atmoState(ATMOSPHERE[stageIdx] || ATMOSPHERE[0]);
+    if (!atmoInit) { atmoCur = atmoState(ATMOSPHERE[stageIdx] || ATMOSPHERE[0]); atmoInit = true; }
+    atmoTarget = next;
+  }
+  function applyAtmosphere() {
+    sun.color.copy(atmoCur.sun);
+    sun.intensity = atmoCur.sunI;
+    hemi.color.copy(atmoCur.hemiSky);
+    hemi.groundColor.copy(atmoCur.hemiGround);
+    hemi.intensity = atmoCur.hemiI;
+    fill.color.copy(atmoCur.fill);
+    fill.intensity = atmoCur.fillI;
+    scene.fog.color.copy(atmoCur.fog);
+    scene.fog.near = atmoCur.fogNear;
+    scene.fog.far = atmoCur.fogFar;
+    renderer.toneMappingExposure = atmoCur.exposure;
+    if (skyMatRef) {
+      skyMatRef.uniforms.top.value.copy(atmoCur.skyTop);
+      skyMatRef.uniforms.mid.value.copy(atmoCur.skyMid);
+      skyMatRef.uniforms.low.value.copy(atmoCur.skyLow);
+    }
+    cloudMats.forEach(function (m) { m.color.copy(atmoCur.cloud); });
+    backdropMats.forest.color.copy(atmoCur.forest);
+    backdropMats.hill.color.copy(atmoCur.hill);
+    backdropMats.peak.color.copy(atmoCur.peak);
+    if (forestRing) forestRing.scale.y = atmoCur.ringY;
+    if (sunGlowA) sunGlowA.position.copy(atmoCur.glow);
+    if (sunGlowB) sunGlowB.position.copy(atmoCur.glow);
+    if (motes) {
+      motes.pts.material.color.copy(atmoCur.mote);
+    }
+    cloudShadows.forEach(function (cs) { cs.obj.material.opacity = atmoCur.shadowOp; });
+  }
+  function lerpAtmosphere(dt) {
+    var k = 1 - Math.exp(-dt * 1.8);
+    ['sun', 'hemiSky', 'hemiGround', 'fill', 'fog', 'skyTop', 'skyMid', 'skyLow',
+     'cloud', 'forest', 'hill', 'peak', 'mote'].forEach(function (key) {
+      atmoCur[key].lerp(atmoTarget[key], k);
+    });
+    ['sunI', 'hemiI', 'fillI', 'fogNear', 'fogFar', 'exposure', 'ringY', 'shadowOp', 'moteOp']
+      .forEach(function (key) { atmoCur[key] += (atmoTarget[key] - atmoCur[key]) * k; });
+    atmoCur.sunOff.lerp(atmoTarget.sunOff, k);
+    atmoCur.glow.lerp(atmoTarget.glow, k);
+    atmoCur.wind.lerp(atmoTarget.wind, k);
+    applyAtmosphere();
+  }
+
+  // ---------- per-frame world life update (no allocations) ----------
+  var worldFrame = 0;
+  function updateWorldLife(dt) {
+    worldFrame++;
+    lerpAtmosphere(dt);
+    var cx = castle.position.x, cz = castle.position.z;
+    // distance-cull instanced detail buckets a few times a second
+    if (worldFrame % 6 === 1) {
+      for (var bi = 0; bi < detailMeshes.length; bi++) {
+        var dm = detailMeshes[bi];
+        var ddx = dm.cx - cx, ddz = dm.cz - cz;
+        dm.mesh.visible = ddx * ddx + ddz * ddz < 118 * 118;
+      }
+    }
+    if (reducedMotion) return;
+    windUniform.value += dt;
+    // combat nearby? villagers hurry indoors, animals scatter earlier
+    var combat = firing.gun || firing.rocket || projectiles.length > 0;
+    if (!combat) {
+      for (var ei = 0; ei < enemies.length; ei++) {
+        var en = enemies[ei];
+        if (en.active && en.alive) {
+          var ex = en.group.position.x - cx, ez = en.group.position.z - cz;
+          if (ex * ex + ez * ez < 42 * 42) { combat = true; break; }
+        }
+      }
+    }
+    // chimney smoke
+    if (smoke) {
+      var sp = smoke.pts.geometry.attributes.position.array;
+      for (var si3 = 0; si3 < smoke.phases.length; si3++) {
+        var em = smokeEmitters[Math.floor(si3 / smoke.per)];
+        var ph = (smoke.phases[si3] + elapsed * 0.11) % 1;
+        sp[si3 * 3] = em.x + atmoCur.wind.x * ph * 3.2 + Math.sin(elapsed * 0.9 + si3) * ph * 0.5;
+        sp[si3 * 3 + 1] = em.y + ph * 3.6;
+        sp[si3 * 3 + 2] = em.z + atmoCur.wind.y * ph * 3.2;
+      }
+      smoke.pts.geometry.attributes.position.needsUpdate = true;
+    }
+    // fireflies / pollen / dust motes drifting around the castle
+    if (motes) {
+      var mp = motes.pts.geometry.attributes.position.array;
+      for (var mi5 = 0; mi5 < motes.phases.length; mi5++) {
+        var mph = motes.phases[mi5];
+        mp[mi5 * 3] = cx + motes.base[mi5 * 3] + Math.sin(elapsed * 0.5 + mph) * 1.6;
+        mp[mi5 * 3 + 1] = motes.base[mi5 * 3 + 1] + Math.sin(elapsed * 0.8 + mph * 1.7) * 0.55;
+        mp[mi5 * 3 + 2] = cz + motes.base[mi5 * 3 + 2] + Math.cos(elapsed * 0.42 + mph) * 1.6;
+      }
+      motes.pts.geometry.attributes.position.needsUpdate = true;
+      motes.pts.material.opacity = atmoCur.moteOp *
+        (0.72 + Math.sin(elapsed * 2.3) * 0.28);
+    }
+    // moving cloud shadows
+    cloudShadows.forEach(function (cs) {
+      cs.ox += atmoCur.wind.x * cs.speed * dt * 2.2;
+      cs.oz += atmoCur.wind.y * cs.speed * dt * 2.2;
+      if (cs.ox > 62) cs.ox = -62;
+      if (cs.oz > 62) cs.oz = -62;
+      cs.obj.position.x = cx + cs.ox;
+      cs.obj.position.z = cz + cs.oz;
+    });
+    // waterfall streaks + mist
+    if (waterfallTex) waterfallTex.offset.y -= dt * 0.85;
+    waterfallMist.forEach(function (m) {
+      var pulse = 1 + Math.sin(elapsed * 1.8 + m.phase) * 0.22;
+      m.obj.scale.set(m.base * pulse, m.base * pulse, 1);
+      m.obj.material.opacity = 0.26 + Math.sin(elapsed * 1.4 + m.phase) * 0.09;
+    });
+    // bird flock crossing the sky ahead of the castle
+    var flockCycle = (elapsed % 34) / 34;
+    flock.obj.visible = flockCycle < 0.82;
+    if (flock.obj.visible) {
+      var fr = currentFrame.right, ft = currentFrame.tan;
+      var lat = -78 + flockCycle * 156;
+      flock.obj.position.set(
+        cx + ft.x * 30 + fr.x * lat,
+        21 + Math.sin(elapsed * 0.5) * 1.6,
+        cz + ft.z * 30 + fr.z * lat);
+      flock.obj.rotation.y = Math.atan2(fr.x, fr.z);
+      flock.birds.forEach(function (b) {
+        var flap = Math.sin(elapsed * 6.4 + b.phase) * 0.6;
+        b.wl.rotation.z = flap;
+        b.wr.rotation.z = -flap;
+        b.obj.position.y = -b.row * 0.35 +
+          Math.sin(elapsed * 2.1 + b.phase) * 0.22;
+      });
+    }
+    // butterflies in the gentle seasons
+    var showButterflies = currentStage <= 2;
+    butterflies.forEach(function (bf) {
+      bf.obj.visible = showButterflies;
+      if (!showButterflies) return;
+      var a = elapsed * bf.speed + bf.phase;
+      var rad = bf.radius + Math.sin(elapsed * 0.37 + bf.phase) * 3.5;
+      bf.obj.position.set(
+        cx + Math.cos(a) * rad,
+        bf.height + Math.sin(elapsed * 1.9 + bf.phase * 2) * 0.5,
+        cz + Math.sin(a) * rad);
+      bf.obj.rotation.y = -a + (bf.speed > 0 ? 0 : Math.PI);
+      var flap2 = Math.sin(elapsed * 17 + bf.phase * 3) * 0.95;
+      bf.wl.rotation.z = flap2;
+      bf.wr.rotation.z = -flap2;
+    });
+    // ducks paddling their pond
+    ducks.forEach(function (dk) {
+      var ddx2 = dk.cx - cx, ddz2 = dk.cz - cz;
+      dk.obj.visible = ddx2 * ddx2 + ddz2 * ddz2 < 90 * 90;
+      if (!dk.obj.visible) return;
+      var a2 = elapsed * dk.speed + dk.phase;
+      dk.obj.position.set(dk.cx + Math.cos(a2) * dk.radius,
+        0.14 + Math.sin(elapsed * 2.2 + dk.phase) * 0.045,
+        dk.cz + Math.sin(a2) * dk.radius * 0.78);
+      dk.obj.rotation.y = Math.atan2(-Math.sin(a2) * Math.sign(dk.speed),
+        Math.cos(a2) * 0.78 * Math.sign(dk.speed));
+      dk.head.rotation.x = Math.max(0, Math.sin(elapsed * 0.7 + dk.phase * 2)) * 0.55;
+    });
+    // animals graze, then scatter as the castle approaches
+    animals.forEach(function (an) {
+      var px = an.obj.position.x, pz = an.obj.position.z;
+      var dx = px - cx, dz = pz - cz;
+      var dist2 = dx * dx + dz * dz;
+      an.obj.visible = dist2 < 92 * 92;
+      if (!an.obj.visible) return;
+      var dist = Math.sqrt(dist2) || 0.001;
+      var speed = 0;
+      if (dist < 15) {
+        // flee away from the castle, capped near home so they stay off-road
+        var fx = dx / dist, fz = dz / dist;
+        an.vx += (fx * 7.5 - an.vx) * Math.min(1, dt * 3.2);
+        an.vz += (fz * 7.5 - an.vz) * Math.min(1, dt * 3.2);
+      } else {
+        var hx = an.homeX - px, hz = an.homeZ - pz;
+        var hd = Math.sqrt(hx * hx + hz * hz);
+        if (hd > 2.2) {
+          an.vx += ((hx / hd) * 2.1 - an.vx) * Math.min(1, dt * 1.6);
+          an.vz += ((hz / hd) * 2.1 - an.vz) * Math.min(1, dt * 1.6);
+        } else {
+          an.vx *= Math.max(0, 1 - dt * 2.4);
+          an.vz *= Math.max(0, 1 - dt * 2.4);
+        }
+      }
+      var nx = px + an.vx * dt, nz = pz + an.vz * dt;
+      var homeDx = nx - an.homeX, homeDz = nz - an.homeZ;
+      var homeD = Math.sqrt(homeDx * homeDx + homeDz * homeDz);
+      if (homeD > 10.5) {
+        nx = an.homeX + homeDx / homeD * 10.5;
+        nz = an.homeZ + homeDz / homeD * 10.5;
+      }
+      speed = Math.sqrt(an.vx * an.vx + an.vz * an.vz);
+      var hop = speed > 3 ? Math.abs(Math.sin(elapsed * 9 + an.phase)) * 0.34 : 0;
+      an.obj.position.set(nx, groundHeightAt(nx, nz) + hop, nz);
+      if (speed > 0.35) {
+        var targetYaw = Math.atan2(an.vx, an.vz);
+        var dy = targetYaw - an.yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        an.yaw += dy * Math.min(1, dt * 5);
+        an.obj.rotation.y = an.yaw;
+      }
+      var legSwing = Math.min(1, speed / 5) * Math.sin(elapsed * 10 + an.phase) * 0.65;
+      an.legs[0].rotation.x = legSwing;
+      an.legs[3].rotation.x = legSwing;
+      an.legs[1].rotation.x = -legSwing;
+      an.legs[2].rotation.x = -legSwing;
+      // graze when calm, head up and alert when the castle is near
+      var grazeAmt = dist > 21 && speed < 0.4
+        ? Math.max(0, Math.sin(elapsed * 0.45 + an.graze)) : 0;
+      an.head.rotation.x += ((grazeAmt * 0.85) - an.head.rotation.x) * Math.min(1, dt * 3);
+    });
+    // villagers wave in peacetime and hurry indoors when fighting starts
+    villagers.forEach(function (v) {
+      var px = v.obj.position.x, pz = v.obj.position.z;
+      var dx = px - cx, dz = pz - cz;
+      var dist2 = dx * dx + dz * dz;
+      if (dist2 > 92 * 92) { v.obj.visible = false; return; }
+      var dist = Math.sqrt(dist2);
+      if (combat && dist < 46) v.state = 'flee';
+      if (v.state === 'flee') {
+        var tx = v.doorX - px, tz = v.doorZ - pz;
+        var td = Math.sqrt(tx * tx + tz * tz);
+        if (td < 0.55) {
+          v.obj.visible = false;
+          v.state = 'indoors';
+          v.calm = 0;
+          return;
+        }
+        v.obj.visible = true;
+        var step = Math.min(td, dt * 4.6);
+        px += tx / td * step; pz += tz / td * step;
+        v.yaw = Math.atan2(tx, tz);
+        v.obj.position.set(px, groundHeightAt(px, pz) +
+          Math.abs(Math.sin(elapsed * 11 + v.phase)) * 0.09, pz);
+        v.obj.rotation.y = v.yaw;
+        v.armL.rotation.x = Math.sin(elapsed * 11 + v.phase) * 0.8;
+        v.armR.rotation.x = -Math.sin(elapsed * 11 + v.phase) * 0.8;
+        v.armR.rotation.z = 0.28;
+      } else if (v.state === 'indoors') {
+        if (!combat) {
+          v.calm += dt;
+          if (v.calm > 2.6) {
+            v.state = 'return';
+            v.obj.visible = true;
+            v.obj.position.set(v.doorX, groundHeightAt(v.doorX, v.doorZ), v.doorZ);
+          }
+        } else v.calm = 0;
+      } else if (v.state === 'return') {
+        var rx4 = v.homeX - px, rz4 = v.homeZ - pz;
+        var rd = Math.sqrt(rx4 * rx4 + rz4 * rz4);
+        if (rd < 0.4) { v.state = 'idle'; return; }
+        var step2 = Math.min(rd, dt * 2.2);
+        px += rx4 / rd * step2; pz += rz4 / rd * step2;
+        v.yaw = Math.atan2(rx4, rz4);
+        v.obj.position.set(px, groundHeightAt(px, pz) +
+          Math.abs(Math.sin(elapsed * 8 + v.phase)) * 0.06, pz);
+        v.obj.rotation.y = v.yaw;
+        v.armL.rotation.x = Math.sin(elapsed * 8 + v.phase) * 0.55;
+        v.armR.rotation.x = -Math.sin(elapsed * 8 + v.phase) * 0.55;
+      } else {
+        v.obj.visible = true;
+        v.obj.position.y = groundHeightAt(px, pz) + Math.sin(elapsed * 2 + v.phase) * 0.02;
+        if (dist < 34) {
+          // face the castle and wave
+          var targetYaw2 = Math.atan2(cx - px, cz - pz);
+          var dy2 = targetYaw2 - v.yaw;
+          while (dy2 > Math.PI) dy2 -= Math.PI * 2;
+          while (dy2 < -Math.PI) dy2 += Math.PI * 2;
+          v.yaw += dy2 * Math.min(1, dt * 3);
+          v.obj.rotation.y = v.yaw;
+          v.armR.rotation.z = 2.55 + Math.sin(elapsed * 6.5 + v.phase) * 0.5;
+          v.armR.rotation.x = 0;
+        } else {
+          v.armR.rotation.z += (0.28 - v.armR.rotation.z) * Math.min(1, dt * 4);
+        }
+        v.armL.rotation.x = Math.sin(elapsed * 1.6 + v.phase) * 0.14;
+      }
+    });
+  }
+  window.__castleWarriorWorld = {
+    detailInstances: detailInstanceCount,
+    detailBuckets: detailMeshes.length,
+    villages: villageCount,
+    villagers: villagers.length,
+    animals: animals.length,
+    smokeEmitters: smokeEmitters.length,
+    hills: hills.length,
+    waterSamples: waterSamples.length,
+    waterFeatures: {
+      springRiver: !!springRiver, summerRiver: !!summerRiver,
+      desertStream: !!desertStream, winterRiver: !!winterRiver,
+      springLake: !!springLake, autumnPond: !!autumnPond,
+      winterLake: !!winterLake, desertOasis: !!desertOasis
+    }
+  };
 
   // ---------- the hero: papercraft walking castle ----------
   // Forward is +Z (the gable / clock-tower front). Deck sits at DECK_Y;
@@ -5186,6 +6856,7 @@
     gunHeat = 0; overheated = 0; streakPoints = 0; streakTimer = 0;
     stageDamageTaken = false;
     themePursuer(stageIdx);
+    setStageAtmosphere(stageIdx);
     pursuerGroup.visible = true;
     pursuerU = STAGE_DEFS[stageIdx].start - 68 / curveLen;
     pursuerGap = 68; pursuerDmgAcc = 0; pursuerGrace = 7;
@@ -6463,7 +8134,7 @@
       }
 
       // sun shadow follows the castle
-      sun.position.set(castle.position.x + 23, 54, castle.position.z + 15);
+      sun.position.set(castle.position.x + atmoCur.sunOff.x, atmoCur.sunOff.y, castle.position.z + atmoCur.sunOff.z);
       sun.target.position.copy(castle.position);
       sun.target.updateMatrixWorld();
 
@@ -6490,13 +8161,16 @@
           for (var j = 0; j < ps.meta.length; j++) {
             var m = ps.meta[j];
             arr[j * 3 + 1] -= ps.fall * m.speed * dt;
-            arr[j * 3] += Math.sin(elapsed * 1.3 + m.phase) * dt * 0.7;
-            arr[j * 3 + 2] += Math.cos(elapsed * 1.1 + m.phase) * dt * 0.5;
+            arr[j * 3] += (Math.sin(elapsed * 1.3 + m.phase) * 0.7 + ps.windX) * dt;
+            arr[j * 3 + 2] += (Math.cos(elapsed * 1.1 + m.phase) * 0.5 + ps.windZ) * dt;
             if (arr[j * 3 + 1] < 0.25) arr[j * 3 + 1] = rr(6.5, 8.5);
+            if (arr[j * 3] - ps.center.x > 23) arr[j * 3] -= 46;
+            if (arr[j * 3 + 2] - ps.center.z > 23) arr[j * 3 + 2] -= 46;
           }
           ps.pts.geometry.attributes.position.needsUpdate = true;
         });
       }
+      updateWorldLife(dt);
       if (windmillBlades) windmillBlades.rotation.z -= dt * (reducedMotion ? 0.15 : 0.55);
       if (deerHead && !reducedMotion) deerHead.rotation.x = Math.sin(elapsed * 0.8) * 0.09 - 0.02;
       windowMat.emissiveIntensity = 1.12 + Math.sin(elapsed * 2.1) * 0.16;
