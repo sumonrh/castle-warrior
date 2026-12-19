@@ -29,15 +29,24 @@ Progress saves automatically in your browser (localStorage): coins, weapons owne
 - Sustained gun fire builds heat and overheating locks the gun briefly. A damaged leg makes the castle limp and move slower until repaired in the workshop.
 - Chained kills build a decaying streak multiplier, close-range kills and no-damage stage clears pay bonus coins, and after each boss you choose 1 of 3 upgrade cards.
 
+## Difficulty levels
+
+Choose from three difficulty tiers in the HUD or press **D**:
+
+- **Rookie** — the balanced classic campaign baseline (1.0× enemy HP, damage, fire rate and rewards).
+- **Veteran** — fortified enemies (+30% HP & damage), faster bursts, sharper aim, brisker pursuers, +35% score and +15% coin value.
+- **Warlord** — relentless siege challenge (+65% HP & damage, rapid volleys, earlier boss enrages, fierce pursuers), +75% score and +30% coin value.
+
 ## Controls
 
 - Hold **W / ↑** to walk forward, **S / ↓** to walk back (release to stop).
 - **Space** jumps in place — time it to avoid mortar splash. **Space + ↑/W** leaps forward, **Space + ↓/S** leaps backward.
 - Hold **Z** to fire the gun, **X** to fire rockets (F/J and R/K also work; mouse left-click = gun, right-click = rocket).
 - **← / →** cycle the target lock between enemies; the castle turns toward the selected target.
-- **U** opens the Upgrades workshop, **1–5** select a stage, **Esc** closes dialogs, **Enter** confirms on overlays.
+- **U** opens the Upgrades workshop, **D** opens Difficulty select, **1–5** select a stage, **Esc** closes dialogs, **Enter** confirms on overlays.
 - On-screen touch buttons (FORWARD, BACK, JUMP, FIRE, ROCKET) are supported on phones.
 
 ## Tech
 
-- Single-file HTML game using Three.js, with procedural papercraft terrain, seasons, particles, sound and combat — all in `index.html`.
+- HTML5 / Three.js r186 PBR renderer with procedural IBL, `PCFSoftShadowMap`, ACES Filmic tone mapping, shimmering water, and world-anchored sculpted mountain ranges.
+- 3D hero, weapon, enemy, boss, mountain, and chest models authored procedurally in **Blender 5.3** (`blender/generate_models.py` → `assets/models/*.glb` + `assets/models-bundle.js`).
