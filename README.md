@@ -6,7 +6,11 @@ The castle is a clockwork cottage on four mechanical legs, with a clock tower, t
 
 ## Play
 
-Open `index.html` in a browser — it is a single self-contained file, no build step and no dependencies to install. It also works as a GitHub Pages site if Pages is enabled for this repository (Settings → Pages → deploy from the `main` branch).
+Play it at https://sumonrh.github.io/castle-warrior/ — or open `index.html` in a browser. It is a single self-contained file, no build step and no dependencies to install.
+
+## Save progress
+
+Progress saves automatically in your browser (localStorage): coins, weapons owned and equipped, armor, stage unlocked and current stage, score and settings. Close the tab and come back on the same device and browser to continue where you left off. Clearing site data erases the save, and it does not sync across devices. A small trash icon in the HUD resets the save back to Stage 1.
 
 ## How to play
 

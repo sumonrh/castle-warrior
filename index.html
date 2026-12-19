@@ -48,7 +48,22 @@
   }
   #stagePips button.current { opacity: 1; outline: 2px solid rgba(255,248,230,.95); outline-offset: 0; transform: translateY(-1px); }
   #stagePips button.done { opacity: .95; color: #fff8ea; text-shadow: 0 1px 2px rgba(60,35,10,.55); }
-  #restartBtn { border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.28); color: #5c3410; border-radius: 999px; width: 22px; height: 22px; padding: 0; font: inherit; font-size: 13px; font-weight: 900; line-height: 1; cursor: pointer; }
+  #restartBtn, #resetSaveBtn { border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.28); color: #5c3410; border-radius: 999px; width: 22px; height: 22px; padding: 0; font: inherit; font-size: 13px; font-weight: 900; line-height: 1; cursor: pointer; }
+  #resetSaveBtn { width: 20px; height: 20px; flex: none; display: inline-flex; align-items: center; justify-content: center; opacity: .78; }
+  #resetSaveBtn:hover, #resetSaveBtn:focus-visible { opacity: 1; }
+  #resetSaveBtn svg { width: 11px; height: 11px; display: block; }
+  #stageLine .season { margin-right: auto; }
+  #saveIndicator {
+    position: fixed; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 47px); right: 10px;
+    padding: 4px 10px; border-radius: 999px; pointer-events: none;
+    border: 1px solid rgba(255,255,255,.5); background: rgba(255,251,240,.55); color: #5c3a20;
+    font-size: 10.5px; font-weight: 950; letter-spacing: .08em;
+    box-shadow: 0 2px 10px rgba(70,42,18,.10); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    opacity: 0; transform: translateY(-3px); transition: opacity .35s ease, transform .35s ease;
+  }
+  #saveIndicator.show { opacity: .94; transform: translateY(0); }
+  #confirmResetBtn { background: linear-gradient(160deg,#c94f3d,#9c2b1e); box-shadow: 0 7px 16px rgba(140,40,25,.4); }
+  @media (prefers-reduced-motion: reduce) { #saveIndicator { transition: none; } }
   #blocked {
     position: fixed; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 50%; transform: translateX(-50%) translateY(-8px);
     padding: 8px 16px; border-radius: 999px; background: rgba(164,38,28,.92); color: #fff6e8;
@@ -237,6 +252,7 @@
     .controls button.walk .walk-arrow { font-size: 18px; }
     .controls button.walk .walk-label { font-size: 13px; }
     #soundBtn { top: calc(env(safe-area-inset-top, 0px) + 8px); right: 8px; padding: 6px 10px; font-size: 10.5px; }
+    #saveIndicator { top: calc(env(safe-area-inset-top, 0px) + 42px); right: 8px; }
     .overlay.wide { padding: 12px; }
     .overlay.wide .card { padding: 14px 12px 12px; }
     .overlay.wide h2 { font-size: 26px; margin-bottom: 4px; }
@@ -265,7 +281,7 @@
 <div id="hud" aria-live="polite">
   <div class="row"><span class="title">CASTLE HP</span><span class="hp-wrap"><button type="button" id="restartBtn" aria-label="Restart stage" title="Restart stage">&#8635;</button><span id="castleHpText">500<small>/500</small></span></span></div>
   <div class="hp-track"><div id="castleHpFill"></div></div>
-  <div id="stageLine"><span id="stageText">Stage 1/5</span><span class="season" id="seasonText">Spring</span></div>
+  <div id="stageLine"><span id="stageText">Stage 1/5</span><span class="season" id="seasonText">Spring</span><button type="button" id="resetSaveBtn" aria-label="Reset saved progress" title="Reset saved progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6M14 11v6"/></svg></button></div>
   <div id="stagePips" role="group" aria-label="Stage select">
     <button type="button" data-stage="0" style="background:#8fce62" aria-label="Stage 1, Spring, boss at the end" title="Stage 1 · Spring — Boss">1</button>
     <button type="button" data-stage="1" style="background:#4da653" aria-label="Stage 2, Summer, boss at the end" title="Stage 2 · Summer — Boss">2</button>
@@ -285,6 +301,7 @@
 </div>
 <div id="blocked">Road blocked — destroy the checkpost!</div>
 <button type="button" id="soundBtn" aria-pressed="true" title="Toggle sound effects">SOUND ON</button>
+<div id="saveIndicator" aria-hidden="true">&#10003; Saved</div>
 <div id="stageBanner" aria-hidden="true">
   <div class="kicker" id="bannerKicker">STAGE 1 / 5</div>
   <div class="name" id="bannerName">Spring</div>
@@ -376,6 +393,17 @@
     <div class="btnrow">
       <button type="button" id="retryStageBtn">Retry stage</button>
       <button type="button" class="secondary" id="startOverBtn">Start over</button>
+    </div>
+  </div>
+</div>
+<div id="resetSave" class="overlay" role="dialog" aria-modal="true" aria-labelledby="resetSaveTitle">
+  <div class="card">
+    <div class="kicker">SAVED PROGRESS</div>
+    <h2 id="resetSaveTitle">Reset your save?</h2>
+    <p>This clears your coins, weapons, armor, boss tech and stage progress on this device, and starts again at Stage 1. Your sound setting is kept.</p>
+    <div class="btnrow">
+      <button type="button" class="secondary" id="cancelResetBtn">Keep playing</button>
+      <button type="button" id="confirmResetBtn">Reset save</button>
     </div>
   </div>
 </div>
@@ -687,20 +715,28 @@
       }
     }
     var soundBtn = document.getElementById('soundBtn');
+    var api = { play: play, ensure: ensure, onMuteChange: null,
+      isMuted: function () { return muted; },
+      setMuted: function (value) {
+        muted = !!value;
+        if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.03);
+        if (soundBtn) {
+          soundBtn.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
+          soundBtn.classList.toggle('off', muted);
+          soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+        }
+      } };
     if (soundBtn) {
       soundBtn.addEventListener('click', function () {
         ensure();
-        muted = !muted;
-        if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.03);
-        soundBtn.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
-        soundBtn.classList.toggle('off', muted);
-        soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+        api.setMuted(!muted);
         if (!muted) play('click');
+        if (api.onMuteChange) api.onMuteChange(muted);
       });
     }
     window.addEventListener('pointerdown', ensure);
     window.addEventListener('keydown', ensure);
-    return { play: play, ensure: ensure };
+    return api;
   })();
 
 
@@ -2738,6 +2774,284 @@
   var stageStartScore = 0, stageStartDestroyed = 0, campaignTime = 0;
   var completedStages = [false, false, false, false, false];
   var gameOver = false, paused = false;
+
+  // ----- local save progress (browser localStorage, this device only) -----
+  // One versioned key holds the whole campaign: coins, weapons owned and
+  // equipped, armor, boss tech, current stage and highest stage unlocked,
+  // completed stages, score, destroyed counts, campaign time, castle HP and
+  // road position, which enemies in the current stage are already destroyed,
+  // a pending boss chest, the stage-start snapshot (so Retry still rolls
+  // back correctly after a reload), and the mute setting. Saved on every
+  // meaningful event, every few seconds during play, and when the page is
+  // hidden or unloading, so closing the tab mid-stage loses nothing.
+  var SAVE_KEY = 'castle-warrior-save-v1';
+  var SAVE_VERSION = 1;
+  var highestStageUnlocked = 0;
+  var pendingNextStage = null; // set on stage clear / victory: resume fresh there
+  var chestPending = false;    // boss chest spawned but not yet opened
+  var saveSuspended = false;   // while a save is being restored at startup
+  var saveIndicatorEl = document.getElementById('saveIndicator');
+  var saveIndicatorTimer = null, lastSaveShownAt = 0, saveDebounceTimer = null;
+  function saveStorage() {
+    try {
+      var s = window.localStorage;
+      var probe = '__castle_warrior_probe__';
+      s.setItem(probe, '1'); s.removeItem(probe);
+      return s;
+    } catch (err) { return null; }
+  }
+  function clampSaveNum(value, min, max, fallback) {
+    var n = typeof value === 'number' ? value : Number(value);
+    if (!isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+  function clampSaveInt(value, min, max, fallback) {
+    return Math.round(clampSaveNum(value, min, max, fallback));
+  }
+  function sanitizeBool5(value) {
+    var out = [false, false, false, false, false];
+    if (Array.isArray(value)) {
+      for (var i = 0; i < 5; i++) out[i] = value[i] === true;
+    }
+    return out;
+  }
+  function sanitizeOwned(value) {
+    var out = { turret: true, machine: false, gatling: false, rocket: true, doubleRocket: false, guided: false };
+    if (value && typeof value === 'object') {
+      Object.keys(out).forEach(function (id) { out[id] = value[id] === true; });
+    }
+    out.turret = true; out.rocket = true; // starting weapons are always owned
+    return out;
+  }
+  function sanitizeEquipped(value, owned, allowed, fallback) {
+    return allowed.indexOf(value) >= 0 && owned[value] ? value : fallback;
+  }
+  function sanitizeProgression(src) {
+    var owned = sanitizeOwned(src && src.owned);
+    return {
+      coins: clampSaveInt(src && src.coins, 0, 999999, 0),
+      totalCoins: clampSaveInt(src && src.totalCoins, 0, 9999999, 0),
+      armor: clampSaveInt(src && src.armor, 0, ARMOR_MAX, 0),
+      owned: owned,
+      equippedGun: sanitizeEquipped(src && src.equippedGun, owned, ['turret', 'machine', 'gatling'], 'turret'),
+      equippedRocket: sanitizeEquipped(src && src.equippedRocket, owned, ['rocket', 'doubleRocket'], 'rocket'),
+      tech: sanitizeBool5(src && src.tech)
+    };
+  }
+  function showSaveIndicator() {
+    if (!saveIndicatorEl) return;
+    var now = Date.now();
+    if (now - lastSaveShownAt < 3500) return; // subtle: never flash constantly
+    lastSaveShownAt = now;
+    saveIndicatorEl.classList.add('show');
+    if (saveIndicatorTimer) clearTimeout(saveIndicatorTimer);
+    saveIndicatorTimer = setTimeout(function () { saveIndicatorEl.classList.remove('show'); }, 1400);
+  }
+  function buildSaveData() {
+    var dead = [];
+    enemies.forEach(function (e, idx) {
+      if (e.active && e.stage === currentStage && !e.alive) dead.push(idx);
+    });
+    return {
+      version: SAVE_VERSION,
+      savedAt: Date.now(),
+      coins: coinsBalance,
+      totalCoins: totalCoinsCollected,
+      armor: armorLevel,
+      owned: {
+        turret: !!ownedWeapons.turret, machine: !!ownedWeapons.machine,
+        gatling: !!ownedWeapons.gatling, rocket: !!ownedWeapons.rocket,
+        doubleRocket: !!ownedWeapons.doubleRocket, guided: !!ownedWeapons.guided
+      },
+      equippedGun: equippedGun,
+      equippedRocket: equippedRocket,
+      tech: techInstalled.slice(),
+      currentStage: currentStage,
+      highestStageUnlocked: highestStageUnlocked,
+      completedStages: completedStages.slice(),
+      resumeStage: pendingNextStage,
+      score: score,
+      totalDestroyed: totalDestroyed,
+      destroyedStage: destroyedStage,
+      campaignTime: Math.round(campaignTime),
+      castleHp: Math.max(0, Math.round(castleHp)),
+      u: typeof u === 'number' && isFinite(u) ? u : STAGE_DEFS[currentStage].start,
+      deadEnemies: dead,
+      chestPending: chestPending,
+      muted: sfx.isMuted(),
+      snapshot: {
+        coins: stageStartCoins,
+        totalCoins: stageStartTotalCoins,
+        armor: stageStartArmor,
+        owned: {
+          turret: !!stageStartOwned.turret, machine: !!stageStartOwned.machine,
+          gatling: !!stageStartOwned.gatling, rocket: !!stageStartOwned.rocket,
+          doubleRocket: !!stageStartOwned.doubleRocket, guided: !!stageStartOwned.guided
+        },
+        equippedGun: stageStartGun,
+        equippedRocket: stageStartRocket,
+        tech: stageStartTech.slice(),
+        score: stageStartScore,
+        totalDestroyed: stageStartDestroyed
+      }
+    };
+  }
+  function saveGame(showIndicator) {
+    if (saveSuspended) return false;
+    var storage = saveStorage();
+    if (!storage) return false;
+    try {
+      storage.setItem(SAVE_KEY, JSON.stringify(buildSaveData()));
+    } catch (err) { return false; }
+    if (showIndicator) showSaveIndicator();
+    return true;
+  }
+  function scheduleSave() { // frequent small gains (coin pickups) save in a batch
+    if (saveDebounceTimer) return;
+    saveDebounceTimer = setTimeout(function () {
+      saveDebounceTimer = null;
+      saveGame(false);
+    }, 600);
+  }
+  function loadSaveData() {
+    var storage = saveStorage();
+    if (!storage) return null;
+    var raw = null;
+    try { raw = storage.getItem(SAVE_KEY); } catch (err) { return null; }
+    if (!raw) return null;
+    var data = null;
+    try { data = JSON.parse(raw); } catch (err) { return null; }
+    if (!data || typeof data !== 'object' || data.version !== SAVE_VERSION) return null;
+    var live = sanitizeProgression(data);
+    var snapSrc = data.snapshot && typeof data.snapshot === 'object' ? data.snapshot : data;
+    var snap = sanitizeProgression(snapSrc);
+    var stage = clampSaveInt(data.currentStage, 0, 4, 0);
+    var dead = [];
+    if (Array.isArray(data.deadEnemies)) {
+      data.deadEnemies.forEach(function (idx) {
+        idx = clampSaveInt(idx, -1, 100000, -1);
+        if (idx >= 0 && dead.indexOf(idx) < 0) dead.push(idx);
+      });
+    }
+    return {
+      coins: live.coins, totalCoins: live.totalCoins, armor: live.armor,
+      owned: live.owned, equippedGun: live.equippedGun,
+      equippedRocket: live.equippedRocket, tech: live.tech,
+      currentStage: stage,
+      highestStageUnlocked: Math.max(stage, clampSaveInt(data.highestStageUnlocked, 0, 4, stage)),
+      completedStages: sanitizeBool5(data.completedStages),
+      resumeStage: data.resumeStage === null || data.resumeStage === undefined
+        ? null : clampSaveInt(data.resumeStage, 0, 4, stage),
+      score: clampSaveInt(data.score, 0, 999999999, 0),
+      totalDestroyed: clampSaveInt(data.totalDestroyed, 0, 100000, 0),
+      destroyedStage: clampSaveInt(data.destroyedStage, 0, 100, 0),
+      campaignTime: clampSaveNum(data.campaignTime, 0, 604800, 0),
+      castleHp: clampSaveNum(data.castleHp, 0, 2000, 500),
+      u: clampSaveNum(data.u, 0, 1, STAGE_DEFS[stage].start),
+      deadEnemies: dead,
+      chestPending: data.chestPending === true,
+      muted: data.muted === true,
+      snapshot: {
+        coins: snap.coins, totalCoins: snap.totalCoins, armor: snap.armor,
+        owned: snap.owned, equippedGun: snap.equippedGun,
+        equippedRocket: snap.equippedRocket, tech: snap.tech,
+        score: clampSaveInt(snapSrc.score, 0, 999999999, 0),
+        totalDestroyed: clampSaveInt(snapSrc.totalDestroyed, 0, 100000, 0)
+      }
+    };
+  }
+  function applyStageStartSnapshot(snap) {
+    stageStartCoins = snap.coins;
+    stageStartTotalCoins = snap.totalCoins;
+    stageStartArmor = snap.armor;
+    stageStartOwned = snap.owned;
+    stageStartGun = snap.equippedGun;
+    stageStartRocket = snap.equippedRocket;
+    stageStartTech = snap.tech.slice();
+    stageStartScore = snap.score;
+    stageStartDestroyed = snap.totalDestroyed;
+  }
+  function applySaveAndStart() {
+    var data = loadSaveData();
+    if (!data) { activateStage(0, true); return; }
+    saveSuspended = true;
+    sfx.setMuted(data.muted);
+    coinsBalance = data.coins;
+    totalCoinsCollected = data.totalCoins;
+    armorLevel = data.armor;
+    ownedWeapons = data.owned;
+    equippedGun = data.equippedGun;
+    equippedRocket = data.equippedRocket;
+    techInstalled = data.tech.slice();
+    completedStages = data.completedStages.slice();
+    highestStageUnlocked = data.highestStageUnlocked;
+    score = data.score;
+    totalDestroyed = data.totalDestroyed;
+    campaignTime = data.campaignTime;
+    recalcMaxHp();
+    if (data.resumeStage !== null) {
+      // closed on the stage-clear / victory screen: start that stage fresh
+      // with the saved arsenal, coins and score
+      activateStage(data.resumeStage, true);
+    } else if (data.castleHp <= 0) {
+      // closed on the game-over screen: roll back to the stage start,
+      // exactly like pressing Retry stage
+      applyStageStartSnapshot(data.snapshot);
+      restoreProgressionSnapshot();
+      score = data.snapshot.score;
+      totalDestroyed = data.snapshot.totalDestroyed;
+      activateStage(data.currentStage, true);
+    } else {
+      // resume mid-stage: fresh stage setup, then put everything back
+      activateStage(data.currentStage, true);
+      applyStageStartSnapshot(data.snapshot);
+      var deadCount = 0;
+      data.deadEnemies.forEach(function (idx) {
+        var e = enemies[idx];
+        if (!e || e.stage !== currentStage) return;
+        e.alive = false; e.hp = 0; e.collapse = 0; e.enraged = false;
+        e.group.visible = false;
+        e.label.style.display = 'none';
+        e.cannons.forEach(function (cn) {
+          cn.group.visible = false; cn.flash.visible = false; cn.charge.visible = false;
+        });
+        deadCount++;
+      });
+      destroyedStage = deadCount;
+      totalDestroyed = Math.max(totalDestroyed, destroyedStage);
+      castleHp = Math.max(1, Math.min(CASTLE_MAX_HP, data.castleHp));
+      u = Math.max(STAGE_DEFS[currentStage].start,
+        Math.min(STAGE_DEFS[currentStage].finish - 0.0005, data.u));
+      if (data.chestPending) {
+        var boss = null;
+        enemies.forEach(function (e) {
+          if (e.stage === currentStage && e.kind === 'boss' && !e.alive) boss = e;
+        });
+        if (boss) spawnChest(boss);
+      }
+      updateStagePips();
+      updateHud();
+    }
+    saveSuspended = false;
+    saveGame(false);
+  }
+  function resetSave() {
+    var storage = saveStorage();
+    if (storage) { try { storage.removeItem(SAVE_KEY); } catch (err) {} }
+    highestStageUnlocked = 0;
+    pendingNextStage = null;
+    chestPending = false;
+    restartCampaign(); // Stage 1, 0 coins, starting weapons; writes a fresh save
+    setStatus('Save reset — Stage 1, Spring');
+    saveGame(true);
+  }
+  sfx.onMuteChange = function () { saveGame(true); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') saveGame(false);
+  });
+  window.addEventListener('pagehide', function () { saveGame(false); });
+  window.addEventListener('beforeunload', function () { saveGame(false); });
+  window.__castleWarriorSave = { key: SAVE_KEY, save: saveGame, load: loadSaveData, reset: resetSave };
   var bossAnnounced = false, blockedDist = Infinity;
   var gunTimer = 0, rocketTimer = 0;
   var firing = { gun: false, rocket: false };
@@ -3353,6 +3667,7 @@
         scene.remove(c.mesh);
         coins.splice(i, 1);
         updateHud();
+        scheduleSave();
       }
     }
   }
@@ -3404,6 +3719,7 @@
     scene.add(chestGroup);
   })();
   function hideChest() {
+    chestPending = false;
     chestState = 'hidden';
     chestTimer = 0;
     chestGroup.visible = false;
@@ -3424,6 +3740,7 @@
     chestGroup.visible = true;
     chestState = 'appearing';
     chestTimer = 0;
+    chestPending = true;
   }
   function grantChestReward() {
     var stage = chestStage;
@@ -3458,6 +3775,8 @@
       ? 'Chest opened: ' + TECH_DEFS[stage].name + ' installed, +' + coinBonus + ' coins!'
       : 'Chest opened: +' + coinBonus + ' coins!');
     updateHud();
+    chestPending = false;
+    saveGame(true);
   }
   function updateChest(dt) {
     if (chestState === 'hidden') return;
@@ -3656,6 +3975,7 @@
     equipCelebration(def);
     updateShopUi();
     updateHud();
+    saveGame(true);
   }
   function buyWeapon(id) {
     var def = weaponDef(id);
@@ -3672,6 +3992,7 @@
     equipCelebration(def);
     updateShopUi();
     updateHud();
+    saveGame(true);
   }
   function buyArmor() {
     var cost = armorCost();
@@ -3690,6 +4011,7 @@
     setStatus('Armor upgraded to level ' + armorLevel + '!');
     updateShopUi();
     updateHud();
+    saveGame(true);
   }
   document.getElementById('weaponShopGrid').addEventListener('click', function (e) {
     var buyBtn = e.target.closest ? e.target.closest('[data-buy]') : null;
@@ -3928,6 +4250,7 @@
     updateHud();
     sfx.play(e.kind === 'boss' ? 'bigExplosion' : 'explosion', e.kind === 'boss' ? 1 : 0.8);
     if (e.kind === 'boss') onBossDestroyed(e);
+    saveGame(true);
   }
   function onBossDestroyed(e) {
     // clear incoming fire so the walk through the gate is a celebration
@@ -3994,6 +4317,7 @@
       document.getElementById('gameOver').classList.add('show');
       sfx.play('bigExplosion');
       sfx.play('gameOver', 0.9);
+      saveGame(true);
     }
     updateHud();
   }
@@ -4139,7 +4463,7 @@
     damageNums = [];
   }
   function hideOverlays() {
-    ['stageComplete', 'victory', 'gameOver', 'chestReward', 'upgradeShop'].forEach(function (id) {
+    ['stageComplete', 'victory', 'gameOver', 'chestReward', 'upgradeShop', 'resetSave'].forEach(function (id) {
       document.getElementById(id).classList.remove('show');
     });
   }
@@ -4147,6 +4471,8 @@
   // teleport=false continues seamlessly from the previous finish gate.
   function activateStage(stageIdx, teleport) {
     currentStage = stageIdx;
+    pendingNextStage = null;
+    highestStageUnlocked = Math.max(highestStageUnlocked, stageIdx);
     clearCombatFx();
     clearCoins();
     hideChest();
@@ -4183,6 +4509,7 @@
     updateStagePips();
     updateHud();
     showStageBanner(stageIdx);
+    saveGame(false);
   }
   function retryStage() {
     // roll score, coins, upgrades and tech back to the stage start
@@ -4195,6 +4522,8 @@
     resetProgression();
     score = 0; totalDestroyed = 0; campaignTime = 0;
     completedStages = [false, false, false, false, false];
+    highestStageUnlocked = 0;
+    pendingNextStage = null;
     activateStage(0, true);
   }
   function selectStage(stageIdx) {
@@ -4236,6 +4565,9 @@
     setStatus(st.name + ' complete! +' + bonus + ' bonus.');
     updateStagePips();
     updateHud();
+    pendingNextStage = stageIdx + 1;
+    highestStageUnlocked = Math.max(highestStageUnlocked, stageIdx + 1);
+    saveGame(true);
   }
   function showVictory() {
     paused = true;
@@ -4256,6 +4588,9 @@
     setStatus('Victory! All five bosses have fallen. Total score ' + score + '.');
     updateStagePips();
     updateHud();
+    pendingNextStage = 4;
+    highestStageUnlocked = 4;
+    saveGame(true);
   }
 
   function updateWeaponUi() {
@@ -4764,6 +5099,35 @@
     openShop('stageComplete');
   });
   document.getElementById('restartBtn').addEventListener('click', retryStage);
+  var resetWasPaused = false;
+  function openResetSave() {
+    resetWasPaused = paused;
+    paused = true;
+    firing.gun = firing.rocket = false;
+    fireBtn.classList.remove('pressed'); rocketBtn.classList.remove('pressed');
+    document.getElementById('resetSave').classList.add('show');
+    document.getElementById('cancelResetBtn').focus();
+  }
+  function closeResetSave() {
+    document.getElementById('resetSave').classList.remove('show');
+    paused = resetWasPaused;
+  }
+  document.getElementById('resetSaveBtn').addEventListener('click', function () {
+    sfx.ensure(); sfx.play('click');
+    openResetSave();
+  });
+  document.getElementById('cancelResetBtn').addEventListener('click', closeResetSave);
+  document.getElementById('confirmResetBtn').addEventListener('click', function () {
+    document.getElementById('resetSave').classList.remove('show');
+    paused = false;
+    resetSave();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Escape' && document.getElementById('resetSave').classList.contains('show')) {
+      e.preventDefault();
+      closeResetSave();
+    }
+  });
   document.getElementById('retryStageBtn').addEventListener('click', retryStage);
   document.getElementById('startOverBtn').addEventListener('click', restartCampaign);
   document.getElementById('playAgainBtn').addEventListener('click', restartCampaign);
@@ -4954,6 +5318,7 @@
 
   var lastNow = performance.now();
   var elapsed = 0;
+  var saveClock = 0;
   var tmpV = new THREE.Vector3();
 
   function animate() {
@@ -4963,6 +5328,10 @@
       var dt = Math.max(0, Math.min((nowMs - lastNow) / 1000, 0.05));
       lastNow = nowMs;
       elapsed += dt;
+      // periodic autosave: position, HP and score stay current even if the
+      // tab is closed mid-stage without any other save trigger firing
+      saveClock += dt;
+      if (saveClock >= 5) { saveClock = 0; saveGame(false); }
 
       // manual walking only: hold FORWARD to stride ahead, BACK to back-walk.
       // The castle never leaves the path, so there is no steering.
@@ -5118,7 +5487,7 @@
       showError(err && err.message ? err.message : String(err));
     }
   }
-  activateStage(0, true);
+  applySaveAndStart(); // continue from the local save, or start fresh
   requestAnimationFrame(animate);
 })();
 </script>
