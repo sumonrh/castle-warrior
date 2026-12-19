@@ -4855,13 +4855,19 @@
     saveGame(true);
   }
   function onBossDestroyed(e) {
-    // clear incoming fire so the walk through the gate is a celebration
-    for (var i = projectiles.length - 1; i >= 0; i--) {
-      if (projectiles[i].kind === 'enemy') {
-        scene.remove(projectiles[i].mesh);
-        projectiles.splice(i, 1);
+    // Clear incoming fire so the walk through the gate is a celebration.
+    // Mark enemy shots dead instead of splicing them out here: this runs
+    // re-entrantly from inside the projectile update loop (the killing
+    // shot -> damageEnemy -> killEnemy -> here), and removing entries
+    // mid-loop shrinks the array under that loop's index, so its next
+    // step reads projectiles[pi] === undefined and crashes on pr.life.
+    // The update loop drops dead entries itself, before they can hit.
+    projectiles.forEach(function (pr) {
+      if (pr.kind === 'enemy' && !pr.dead) {
+        pr.dead = true;
+        scene.remove(pr.mesh);
       }
-    }
+    });
     clearMortarShells();
     spawnChest(e);
     showBanner('BOSS DESTROYED', 'A treasure chest appeared!',
@@ -5836,6 +5842,7 @@
     // projectiles
     for (var pi = projectiles.length - 1; pi >= 0; pi--) {
       var pr = projectiles[pi];
+      if (!pr || pr.dead) { projectiles.splice(pi, 1); continue; }
       pr.life -= dt;
       pr.age += dt;
       if (pr.kind === 'rocket') {
@@ -5956,6 +5963,7 @@
     // particles
     for (var qi = particles.length - 1; qi >= 0; qi--) {
       var pt = particles[qi];
+      if (!pt) { particles.splice(qi, 1); continue; }
       pt.life -= dt;
       if (pt.life <= 0) {
         scene.remove(pt.mesh);
@@ -6002,6 +6010,7 @@
     // floating damage numbers
     for (var di = damageNums.length - 1; di >= 0; di--) {
       var dn = damageNums[di];
+      if (!dn) { damageNums.splice(di, 1); continue; }
       dn.life -= dt;
       if (dn.life <= 0) { dn.el.remove(); damageNums.splice(di, 1); continue; }
       dn.pos.y += dt * 2.6;
@@ -6497,6 +6506,9 @@
       shadowFrame++;
       renderer.shadowMap.needsUpdate = (shadowFrame % 4 === 0);
       renderer.render(scene, camera);
+      // a frame rendered fine, so any earlier transient error banner
+      // (which otherwise stays on screen forever) can come down
+      if (errorBox.style.display === 'block') errorBox.style.display = 'none';
     } catch (err) {
       showError(err && err.message ? err.message : String(err));
     }
