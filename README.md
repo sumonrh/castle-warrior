@@ -31,7 +31,12 @@ Progress saves automatically in your browser (localStorage): coins, weapons owne
 
 ## Controls
 
-- Keyboard / mouse and on-screen touch buttons are both supported, including FIRE and ROCKET buttons on phones.
+- Hold **W / ↑** to walk forward, **S / ↓** to walk back (release to stop).
+- **Space** jumps in place — time it to avoid mortar splash. **Space + ↑/W** leaps forward, **Space + ↓/S** leaps backward.
+- Hold **Z** to fire the gun, **X** to fire rockets (F/J and R/K also work; mouse left-click = gun, right-click = rocket).
+- **← / →** cycle the target lock between enemies; the castle turns toward the selected target.
+- **U** opens the Upgrades workshop, **1–5** select a stage, **Esc** closes dialogs, **Enter** confirms on overlays.
+- On-screen touch buttons (FORWARD, BACK, JUMP, FIRE, ROCKET) are supported on phones.
 
 ## Tech
 

@@ -90,6 +90,7 @@
   .controls button.walk .walk-label { font-size: 15px; font-weight: 950; letter-spacing: .14em; }
   #forwardBtn { background: linear-gradient(160deg, rgba(214,240,190,.96), rgba(150,205,110,.96)); color: #33551f; border-color: rgba(90,140,60,.55); }
   #backBtn { background: linear-gradient(160deg, rgba(255,246,224,.96), rgba(242,214,168,.96)); }
+  #jumpBtn { width: 118px; height: 52px; background: linear-gradient(160deg, rgba(190,235,228,.96), rgba(110,195,190,.96)); color: #174f4a; border-color: rgba(50,130,125,.55); font-size: 15px; font-weight: 950; letter-spacing: .14em; }
   #soundBtn {
     position: fixed; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 10px;
     padding: 7px 13px; border-radius: 999px; cursor: pointer;
@@ -325,6 +326,7 @@
   <div class="objective" id="bannerObjective">Blossom checkposts guard the spring road — the Spring Boss waits at the gate.</div>
 </div>
 <div class="controls left">
+  <button type="button" id="jumpBtn" aria-label="Jump: tap alone to jump in place, hold forward or back first to jump that way and dodge mortar shells">&#8679; JUMP</button>
   <button type="button" class="walk" id="forwardBtn" data-key="forward" aria-label="Hold to walk forward along the path"><span class="walk-arrow">&#9650;</span><span class="walk-label">FORWARD</span></button>
   <button type="button" class="walk" id="backBtn" data-key="back" aria-label="Hold to walk backward along the path"><span class="walk-arrow">&#9660;</span><span class="walk-label">BACK</span></button>
 </div>
@@ -767,6 +769,20 @@
           tone(148 * vary, 0.3, 'square', 0.22 * vol, 66);
           noise(0.24, 0.36 * vol, 'bandpass', 620, 180, 0, 0, 1.6);
           break;
+        case 'jump':
+          noise(0.22, 0.32 * vol, 'bandpass', 500, 1500, 0, 0, 1.6);
+          tone(196, 0.3, 'sine', 0.32 * vol, 392);
+          tone(98, 0.16, 'sine', 0.36 * vol, 52);
+          break;
+        case 'land':
+          tone(74, 0.24, 'sine', 0.55 * vol, 36);
+          noise(0.16, 0.3 * vol, 'lowpass', 420, 110);
+          noise(0.1, 0.12 * vol, 'bandpass', 900, 500, 0.02, 0, 1.4);
+          break;
+        case 'targetLock':
+          tone(880, 0.09, 'square', 0.12 * vol, 880);
+          tone(1319, 0.14, 'square', 0.12 * vol, 1319, 0.08);
+          break;
         case 'stageStart':
           tone(392, 0.24, 'triangle', 0.24 * vol);
           tone(392, 0.24, 'sawtooth', 0.05 * vol, null, 0, 0, 8);
@@ -1049,9 +1065,25 @@
     if (parent) parent.add(m);
     return m;
   }
+  function irregularDiscGeo(r) {
+    // wobbly-edged ground patch: layered sine radii, never a clean circle
+    var ph1 = rr(0, 6.28), ph2 = rr(0, 6.28), ph3 = rr(0, 6.28);
+    var shape = new THREE.Shape();
+    for (var i = 0; i <= 26; i++) {
+      var a = i / 26 * Math.PI * 2;
+      var rad = r * (1 + 0.15 * Math.sin(3 * a + ph1) + 0.1 * Math.sin(5 * a + ph2) +
+        0.06 * Math.sin(8 * a + ph3));
+      var px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+      if (i === 0) shape.moveTo(px, py); else shape.lineTo(px, py);
+    }
+    shape.closePath();
+    return new THREE.ShapeGeometry(shape, 4);
+  }
   function flatDisc(r, color, x, y, z, parent, opts) {
     opts = opts || {};
-    var m = new THREE.Mesh(cachedGeo('d' + Math.round(r * 8), function () { return new THREE.CircleGeometry(r, 34); }), opts.material || mat(color, opts));
+    var geo = opts.irregular ? irregularDiscGeo(r) :
+      cachedGeo('d' + Math.round(r * 8), function () { return new THREE.CircleGeometry(r, 34); });
+    var m = new THREE.Mesh(geo, opts.material || mat(color, opts));
     m.rotation.set(-Math.PI / 2, 0, opts.yaw || 0);
     m.position.set(x || 0, y || 0, z || 0);
     if (opts.sx || opts.sy) m.scale.set(opts.sx || 1, opts.sy || 1, 1);
@@ -1126,24 +1158,28 @@
     }
     var mtnMats = {};
     function mtnMat(color) {
-      if (!mtnMats[color]) mtnMats[color] = new THREE.MeshLambertMaterial({ color: color, map: paperTex, flatShading: true, fog: false });
+      if (!mtnMats[color]) mtnMats[color] = new THREE.MeshLambertMaterial({ color: color, map: paperTex, flatShading: true, fog: true });
       return mtnMats[color];
     }
     var mtnGroup = new THREE.Group(); skyGroup.add(mtnGroup); clouds.mtnGroup = mtnGroup;
     for (var mi = 0; mi < 18; mi++) {
       var ma = mi / 18 * Math.PI * 2 + rr(-0.07, 0.07);
       var mx = Math.cos(ma) * rr(108, 128), mz = Math.sin(ma) * rr(92, 108);
-      var mCol = pick([0x9fc2da, 0xb4d2e6, 0xa9c8b8, 0xc4d8e2, 0x93b8cc]);
+      var mCol = pick([0x7fa8c4, 0x8fb6cc, 0x86b09a, 0x9dbcc8, 0x739eb6]);
       var mr = rr(15, 24), mh = rr(7.5, 13), mry = rr(0, 3);
       var peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 9), mtnMat(mCol));
-      peak.position.set(mx, mh / 2 - 5.4, mz); peak.rotation.y = mry;
+      peak.position.set(mx, mh / 2 - 7.2, mz); peak.rotation.y = mry;
       mtnGroup.add(peak);
+      var skirt = new THREE.Mesh(new THREE.ConeGeometry(mr * 1.55, 3.2, 9), mtnMat(0x6f9a72));
+      skirt.position.set(mx, -1.15, mz); skirt.rotation.y = mry + 0.3;
+      skirt.scale.z = 0.82;
+      mtnGroup.add(skirt);
       var shoulder = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.62, mh * 0.62, 8), mtnMat(mCol));
-      shoulder.position.set(mx + rr(-7, 7), mh * 0.31 - 5.4, mz + rr(-5, 5)); shoulder.rotation.y = mry + 0.5;
+      shoulder.position.set(mx + rr(-7, 7), mh * 0.31 - 7.2, mz + rr(-5, 5)); shoulder.rotation.y = mry + 0.5;
       mtnGroup.add(shoulder);
       if (mh > 10) {
         var cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.34, mh * 0.34, 9), mtnMat(0xffffff));
-        cap.position.set(mx, mh - 5.4 - mh * 0.17, mz); cap.rotation.y = mry;
+        cap.position.set(mx, mh - 7.2 - mh * 0.17, mz); cap.rotation.y = mry;
         mtnGroup.add(cap);
       }
     }
@@ -1220,10 +1256,10 @@
     var p0 = frameAt(zi * 0.2).p, p1 = frameAt((zi + 1) * 0.2).p;
     var a0 = Math.atan2(p0.z, p0.x), a1 = Math.atan2(p1.z, p1.x);
     while (a1 > a0) a1 -= Math.PI * 2;
-    sectorWedge(a0, a1, 692, 592, 0.018 + zi * 0.004, 0xfff8e6);
+    sectorWedge(a0, a1, 694, 594, 0.018 + zi * 0.004, zone.patch);
     sectorWedge(a0, a1, 685, 585, 0.03 + zi * 0.004, zone.ground);
-    // white paper seam along the boundary where this season begins
-    var seam = box(620, 0.035, 0.85, 0xfff8e6, Math.cos(a0) * 310, 0.045, Math.sin(a0) * 310, world, { cast: false });
+    // soft tonal seam along the boundary where this season begins
+    var seam = box(620, 0.03, 2.6, zone.patch, Math.cos(a0) * 310, 0.04, Math.sin(a0) * 310, world, { cast: false });
     seam.rotation.y = -a0;
     // smaller layered accent patches along the road
     for (var i = 0; i < 38; i++) {
@@ -1233,15 +1269,12 @@
       var p = posAt(t, side, 0);
       var r = rr(5.5, 8.5);
       var y = 0.052 + ((i + zi) % 3) * 0.006;
-      var patchYaw = rr(0, 3), patchSx = rr(1.0, 1.25), patchSy = rr(0.76, 0.94);
-      flatDisc(r + 0.45, 0xfff8e6, p.x, y - 0.012, p.z, world, { yaw: patchYaw, sx: patchSx, sy: patchSy });
-      flatDisc(r, zone.patch, p.x, y, p.z, world, { yaw: patchYaw, sx: patchSx, sy: patchSy, tex: zi === 3 ? 'sand' : 'ground' });
-      flatDisc(r * 0.62, zone.ground, p.x + rr(-1, 1), y + 0.008, p.z + rr(-1, 1), world, { yaw: rr(0, 3), sx: rr(0.9, 1.2), sy: rr(0.7, 0.9), tex: zi === 3 ? 'sand' : 'ground' });
-      var contour = new THREE.Mesh(new THREE.RingGeometry(r * 0.8, r * 0.845, 56), mat(0xffffff, { opacity: 0.32 }));
-      contour.rotation.x = -Math.PI / 2; contour.rotation.z = patchYaw;
-      contour.scale.set(patchSx, patchSy, 1);
-      contour.position.set(p.x, y + 0.014, p.z); contour.receiveShadow = true;
-      world.add(contour);
+      // irregular tonal ground variation only: no pale underlay disc and
+      // no contour ring (those read as artificial white circles)
+      var patchYaw = rr(0, 3), patchSx = rr(1.0, 1.3), patchSy = rr(0.7, 0.95);
+      flatDisc(r, zone.patch, p.x, y, p.z, world, { yaw: patchYaw, sx: patchSx, sy: patchSy, irregular: true, tex: zi === 3 ? 'sand' : 'ground' });
+      flatDisc(r * 0.6, zone.ground, p.x + rr(-1.4, 1.4), y + 0.008, p.z + rr(-1.4, 1.4), world, { yaw: rr(0, 3), sx: rr(0.9, 1.25), sy: rr(0.65, 0.9), irregular: true, tex: zi === 3 ? 'sand' : 'ground' });
+      flatDisc(r * 0.34, zone.patch, p.x + rr(-2.4, 2.4), y + 0.014, p.z + rr(-2.4, 2.4), world, { yaw: rr(0, 3), sx: rr(1, 1.4), sy: rr(0.6, 0.85), irregular: true, tex: zi === 3 ? 'sand' : 'ground' });
     }
   });
 
@@ -1256,7 +1289,7 @@
       var mr2 = rr(2.6, 4.6);
       blob(mr2, zone.patch, mp.x, -mr2 * 0.62, mp.z, world, { sy: 0.42, sx: rr(1.1, 1.5), ry: rr(0, 3), cast: false });
       blob(mr2 * 0.62, zone.ground, mp.x + rr(-0.8, 0.8), -mr2 * 0.34, mp.z + rr(-0.8, 0.8), world, { sy: 0.4, sx: rr(1.0, 1.4), ry: rr(0, 3), cast: false });
-      if (zi === 4) blob(mr2 * 0.4, 0xffffff, mp.x, mr2 * 0.1, mp.z, world, { sy: 0.3, cast: false });
+      if (zi === 4) blob(mr2 * 0.4, 0xdceaf4, mp.x, mr2 * 0.1, mp.z, world, { sy: 0.3, cast: false });
     }
   });
 
@@ -1302,7 +1335,7 @@
     world.add(m);
     return m;
   }
-  roadRibbon(6.25, 0.07, 0xffffff);       // white paper edge
+  roadRibbon(6.25, 0.07, 0xe6d3ac);       // warm worn road edge
   roadRibbon(5.45, 0.105, 0xe9d9b8, 'road'); // cobbled underlay
   roadRibbon(5.3, 0.13, 0xfaf0da, 'road');   // cream road
   // hand-laid edge stones + centre stepping stones
@@ -1748,26 +1781,26 @@
       return m;
     }
     // layered cut-paper river: white edge, turquoise water, pale inner current
-    riverLayer(4.75, 0.045, 0xfff8e6);
+    riverLayer(4.75, 0.045, 0x9a7a4e);
     riverLayer(4.3, 0.075, 0x14a8bc, waterMat);
     riverLayer(2.55, 0.105, 0x63d2dc);
     [-21.5, 21.5].forEach(function (x) {
-      flatDisc(4.9, 0xfff8e6, x, 0.04, x < 0 ? 1.2 : -1.2, g);
-      flatDisc(4.45, 0x14a8bc, x, 0.07, x < 0 ? 1.2 : -1.2, g, { material: waterMat });
+      flatDisc(4.9, 0x9a7a4e, x, 0.04, x < 0 ? 1.2 : -1.2, g, { irregular: true });
+      flatDisc(4.45, 0x14a8bc, x, 0.07, x < 0 ? 1.2 : -1.2, g, { material: waterMat, irregular: true });
     });
     // foam scallops along both banks
     for (var fi = 0; fi < 30; fi++) {
       var fx = -22 + fi * 1.52 + det(fi, 1) * 0.7;
       var fside = fi % 2 === 0 ? 1 : -1;
       var fz = fside * (3.95 + bankWave(fx, fside > 0 ? 0.6 : 2.4) * (fside > 0 ? 1 : -1) * 0.7);
-      flatDisc(0.3 + det(fi, 2) * 0.28, 0xffffff, fx, 0.12, fz, g, { sx: 1.7, sy: 0.65, yaw: det(fi, 3) * 1.2 });
+      flatDisc(0.3 + det(fi, 2) * 0.28, 0xcfeef2, fx, 0.12, fz, g, { sx: 1.7, sy: 0.65, yaw: det(fi, 3) * 1.2, irregular: true });
     }
     // irregular ripple flecks, kept clear of the bridge span
     for (var ri = 0; ri < 18; ri++) {
       var rx2 = -20 + ri * 2.35 + det(ri, 4) * 1.4;
       if (Math.abs(rx2) < 6.5) continue;
       flatDisc(0.34 + det(ri, 5) * 0.3, 0xd8f6f8, rx2, 0.125, (det(ri, 6) - 0.5) * 4.6, g,
-        { sx: 2.1, sy: 0.34, yaw: (det(ri, 7) - 0.5) * 0.9 });
+        { sx: 2.1, sy: 0.34, yaw: (det(ri, 7) - 0.5) * 0.9, irregular: true });
     }
     // stone abutments
     [-7.3, 7.3].forEach(function (z) {
@@ -1871,9 +1904,9 @@
   fenceRun(0.69, 0.71, 4.5, 0xc9a870);
   (function desertPond() {
     var p = posAt(0.68, 14, 0);
-    flatDisc(4.3, 0xe8c078, p.x, 0.06, p.z, world);
-    flatDisc(3.8, 0x14a8bc, p.x, 0.1, p.z, world, { material: waterMat });
-    flatDisc(2.4, 0x5fd0d8, p.x - 0.7, 0.13, p.z + 0.5, world, { cast: false });
+    flatDisc(4.3, 0xe8c078, p.x, 0.06, p.z, world, { irregular: true });
+    flatDisc(3.8, 0x14a8bc, p.x, 0.1, p.z, world, { material: waterMat, irregular: true });
+    flatDisc(2.4, 0x5fd0d8, p.x - 0.7, 0.13, p.z + 0.5, world, { cast: false, irregular: true });
     for (var i = 0; i < 7; i++) {
       var a = rr(0, Math.PI * 2);
       cone(0.16, rr(0.7, 1.2), 5, 0x3a9d5c, p.x + Math.cos(a) * 4.1, 0.45, p.z + Math.sin(a) * 4.1, world);
@@ -1957,8 +1990,8 @@
   })();
   (function frozenPond() {
     var p = posAt(0.915, 13.5, 0);
-    flatDisc(4.6, 0xffffff, p.x, 0.06, p.z, world);
-    flatDisc(4.1, 0xa8d4ec, p.x, 0.1, p.z, world, { material: iceMat });
+    flatDisc(4.6, 0xd4e6f2, p.x, 0.06, p.z, world, { irregular: true });
+    flatDisc(4.1, 0xa8d4ec, p.x, 0.1, p.z, world, { material: iceMat, irregular: true });
     for (var i = 0; i < 8; i++) {
       box(rr(1.0, 2.6), 0.03, 0.09, 0xffffff, p.x + rr(-2.6, 2.6), 0.14, p.z + rr(-2.6, 2.6), world, { ry: rr(0, 3), cast: false });
     }
@@ -2071,11 +2104,11 @@
     blob(0.13, pick([0xe03a2e, 0xffffff, 0xf28c28]), x, 0.2, z, world, { cast: false });
   });
   groundDetails(2, 130, function (x, z) {
-    flatDisc(rr(0.22, 0.42), pick(autumnPal), x, 0.09, z, world, { yaw: rr(0, 3) });
+    flatDisc(rr(0.22, 0.42), pick(autumnPal), x, 0.09, z, world, { yaw: rr(0, 3), irregular: true });
   });
   groundDetails(3, 95, function (x, z) { cone(0.2, 0.5, 6, pick([0xd9b96a, 0xc9a94f]), x, 0.24, z, world, { cast: false }); });
   groundDetails(3, 85, function (x, z) { blob(rr(0.14, 0.3), pick([0xb07a4a, 0xd8b878, 0x9c6a42]), x, 0.1, z, world, { sy: 0.5, cast: false }); });
-  groundDetails(4, 80, function (x, z) { flatDisc(rr(0.3, 0.7), 0xffffff, x, 0.09, z, world, { yaw: rr(0, 3), sx: 1.3, sy: 0.75 }); });
+  groundDetails(4, 80, function (x, z) { flatDisc(rr(0.3, 0.7), 0xcfe2f0, x, 0.09, z, world, { yaw: rr(0, 3), sx: 1.3, sy: 0.75, irregular: true }); });
   groundDetails(4, 58, function (x, z) { cone(0.18, 0.55, 6, 0xbfe0f2, x, 0.26, z, world, { cast: false }); });
 
   // ---------- birds ----------
@@ -2261,7 +2294,7 @@
   detailSet('stem', translated(new THREE.CylinderGeometry(0.025, 0.04, 0.36, 5), 0.18), windMaterial(0.06));
   detailSet('bush', new THREE.IcosahedronGeometry(1, 1), windMaterial(0.06));
   detailSet('pebble', new THREE.IcosahedronGeometry(1, 0), windMaterial(0));
-  detailSet('disc', new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), windMaterial(0));
+  detailSet('disc', irregularDiscGeo(1).rotateX(-Math.PI / 2), windMaterial(0));
   detailSet('mushStem', translated(new THREE.CylinderGeometry(0.09, 0.13, 0.42, 7), 0.21), windMaterial(0));
   detailSet('mushCap', translated(new THREE.SphereGeometry(0.34, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0.4), windMaterial(0));
   detailSet('twig', translated(new THREE.CylinderGeometry(0.03, 0.07, 1.0, 5), 0.5), windMaterial(0.06));
@@ -2455,7 +2488,7 @@
         }
       }
       if (!ok) continue;
-      var bankCol = zone === 3 ? 0xd9b96a : zone === 4 ? 0xffffff : 0x9a7a4e;
+      var bankCol = zone === 3 ? 0xd9b96a : zone === 4 ? 0xd4e6f2 : 0x9a7a4e;
       ribbonMesh(centers, width + 2.6, 0.085, mat(bankCol, { tex: zone === 3 ? 'sand' : 'ground' }), true);
       ribbonMesh(centers, width, 0.125, opts.ice ? iceMat : waterMat, true);
       ribbonMesh(centers, width * 0.46, 0.155,
@@ -2468,7 +2501,7 @@
         // foam flecks + reeds along both banks, lily pads on the water
         [-1, 1].forEach(function (sd) {
           var bx = c.x + c.rx * sd * width * 0.52, bz = c.z + c.rz * sd * width * 0.52;
-          if (rand() < 0.55) addDetail('disc', c.t, bx, 0.165, bz, 0xffffff,
+          if (rand() < 0.55) addDetail('disc', c.t, bx, 0.165, bz, 0xbfe6ea,
             rr(0.3, 0.55), 1, rr(0.16, 0.28), rr(0, 3));
           var rx3 = c.x + c.rx * sd * (width * 0.58 + rr(0.2, 0.9));
           var rz3 = c.z + c.rz * sd * (width * 0.58 + rr(0.2, 0.9));
@@ -2485,7 +2518,7 @@
             0xf7b1cb, 0.8, 0.7, 0.8);
         }
         if (opts.ice && rand() < 0.5) {
-          addDetail('disc', c.t, c.x + rr(-1.4, 1.4), 0.165, c.z + rr(-1.4, 1.4), 0xffffff,
+          addDetail('disc', c.t, c.x + rr(-1.4, 1.4), 0.165, c.z + rr(-1.4, 1.4), 0xcfe2f0,
             rr(0.7, 1.3), 1, rr(0.2, 0.4), rr(0, 3));
         }
       });
@@ -2505,14 +2538,14 @@
       if (groundHeightAt(cx, cz) > 0.3 || inRiver(cx, cz, rz)) continue;
       if (!spotFree(cx, cz, Math.max(rx, rz) * 0.72)) continue;
       var yaw = Math.atan2(f.tan.x, f.tan.z);
-      var bankCol = zone === 3 ? 0xe8c078 : zone === 4 ? 0xffffff : 0x9a7a4e;
-      var bank = flatDisc(1, bankCol, cx, 0.08, cz, world, { yaw: yaw, tex: zone === 3 ? 'sand' : 'ground' });
+      var bankCol = zone === 3 ? 0xe8c078 : zone === 4 ? 0xd4e6f2 : 0x9a7a4e;
+      var bank = flatDisc(1, bankCol, cx, 0.08, cz, world, { yaw: yaw, irregular: true, tex: zone === 3 ? 'sand' : 'ground' });
       bank.scale.set(rx + 1.4, rz + 1.4, 1);
       var water = flatDisc(1, 0x14a8bc, cx, 0.12, cz, world,
-        { yaw: yaw, material: opts.ice ? iceMat : waterMat });
+        { yaw: yaw, irregular: true, material: opts.ice ? iceMat : waterMat });
       water.scale.set(rx, rz, 1);
       var inner = flatDisc(1, opts.ice ? 0xd8ecf8 : 0x5fd0d8, cx - f.tan.x * rx * 0.18, 0.15,
-        cz - f.tan.z * rx * 0.18, world, { yaw: yaw, opacity: 0.85 });
+        cz - f.tan.z * rx * 0.18, world, { yaw: yaw, opacity: 0.85, irregular: true });
       inner.scale.set(rx * 0.62, rz * 0.62, 1);
       waterSamples.push({ x: cx, z: cz, r: Math.max(rx, rz) * 0.92 });
       register(cx, cz, Math.max(rx, rz) * 0.9);
@@ -2606,7 +2639,7 @@
     pondBank.scale.set(6.4, 5.0, 1);
     var pond = flatDisc(1, 0x14a8bc, pondX, 0.12, pondZ, world, { material: waterMat });
     pond.scale.set(5.6, 4.3, 1);
-    var foam = flatDisc(1, 0xffffff, cx + f.right.x * 2.6, 0.16, cz + f.right.z * 2.6, world, { opacity: 0.9 });
+    var foam = flatDisc(1, 0xcfeef2, cx + f.right.x * 2.6, 0.16, cz + f.right.z * 2.6, world, { opacity: 0.85, irregular: true });
     foam.scale.set(2.6, 1.7, 1);
     waterSamples.push({ x: pondX, z: pondZ, r: 5.2 });
     register(pondX, pondZ, 5.4);
@@ -3207,8 +3240,8 @@
       bush: [0xb85c33, 0xa83e1f, 0xd9761f], rock: [0xa08a72, 0x8f7a62], dirt: [0x9a6c3c, 0x8a5a30], puddle: 0xa8c8d2 },
     { tuft: [0xd9b96a, 0xc9a94f, 0xb8a86a], flower: [0xf28bb4, 0xe86a8a, 0xf7d154],
       bush: [0x9aa86a, 0x8a9a5e, 0xb0ac7a], rock: [0xb07a4a, 0x9c6a42, 0xc08a58], dirt: [0xc9a05e, 0xb89050], puddle: 0x7fc8dc },
-    { tuft: [0xbfe0f2, 0xd8ecf8, 0xa8d4ec], flower: [0xffffff, 0xeaf4fa, 0xdceef8],
-      bush: [0x2c7a5c, 0xdceef8, 0x256b52], rock: [0x9aa8b2, 0x8a9aa8], dirt: [0xc4d8e4, 0xb4cce0], puddle: 0xa8d4ec }
+    { tuft: [0xbfe0f2, 0xd8ecf8, 0xa8d4ec], flower: [0xc9dcea, 0xd8e8f2, 0xbcd4e4],
+      bush: [0x2c7a5c, 0xbcd4e4, 0x256b52], rock: [0x9aa8b2, 0x8a9aa8], dirt: [0xb8cddd, 0xa9c2d6], puddle: 0x9fc6de }
   ];
   for (var dz = 0; dz < 5; dz++) {
     (function (zone) {
@@ -3252,8 +3285,8 @@
         addDetail('disc', t, x, y + 0.145, z, puddle ? pal.puddle : pick(pal.dirt),
           s * rr(1.1, 1.7), 1, s * rr(0.7, 1), rr(0, 3));
         if (puddle && rand() < 0.6) {
-          addDetail('disc', t, x + rr(-0.4, 0.4), y + 0.16, z + rr(-0.4, 0.4), 0xeaf8fc,
-            s * 0.5, 1, s * 0.22, rr(0, 3));
+          addDetail('disc', t, x + rr(-0.4, 0.4), y + 0.16, z + rr(-0.4, 0.4), 0xc4e2ee,
+            s * 0.42, 1, s * 0.18, rr(0, 3));
         }
       });
       // season specials: mushrooms, barrel cacti, bare twigs, snow drifts
@@ -3266,7 +3299,7 @@
         } else if (zone === 4) {
           if (rand() < 0.55) {
             var ds = rr(0.7, 1.7);
-            addDetail('bush', t, x, y + ds * 0.16, z, 0xffffff, ds * 1.35, ds * 0.34, ds);
+            addDetail('bush', t, x, y + ds * 0.16, z, 0xdceaf4, ds * 1.35, ds * 0.34, ds);
           } else {
             var ts = rr(0.8, 1.6);
             addDetail('twig', t, x, y + 0.03, z, pick([0x6a4e34, 0x7a5c40]), ts, ts, ts,
@@ -3292,9 +3325,13 @@
 
   // ---------- distant backdrop rings (follow the castle, in fog) ----------
   var backdropMats = {
-    forest: new THREE.MeshLambertMaterial({ color: 0x6fae62, map: paperTex, flatShading: true, fog: true }),
-    hill: new THREE.MeshLambertMaterial({ color: 0x9cc888, map: paperTex, flatShading: true, fog: true }),
-    peak: new THREE.MeshLambertMaterial({ color: 0xa9c8dc, map: paperTex, flatShading: true, fog: true })
+    forest: new THREE.MeshLambertMaterial({ color: 0x5f9a58, map: paperTex, flatShading: true, fog: true }),
+    hill: new THREE.MeshLambertMaterial({ color: 0x86b874, map: paperTex, flatShading: true, fog: true }),
+    peak: new THREE.MeshLambertMaterial({ color: 0x93b8cc, map: paperTex, flatShading: true, fog: true }),
+    // ground apron + contact shading that tie the rings into the land;
+    // colours are driven by the season atmosphere in applyAtmosphere()
+    apron: new THREE.MeshBasicMaterial({ color: 0x86b874, transparent: true, depthWrite: false, fog: true }),
+    contact: new THREE.MeshBasicMaterial({ color: 0x2e4a2a, transparent: true, depthWrite: false, fog: true })
   };
   var backdropGroup = new THREE.Group();
   skyGroup.add(backdropGroup);
@@ -3320,10 +3357,39 @@
       backdropGroup.add(mesh);
       return mesh;
     }
+    // radial alpha texture: invisible near the castle, solid at the horizon
+    function radialAlpha(stops) {
+      var c = document.createElement('canvas'); c.width = c.height = 256;
+      var g = c.getContext('2d');
+      var grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      stops.forEach(function (st) { grad.addColorStop(st[0], 'rgba(255,255,255,' + st[1] + ')'); });
+      g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+    // land apron under the backdrop: fades in beyond the detailed ground
+    // and fog-blends to the horizon, so the rings sit IN the landscape
+    backdropMats.apron.map = radialAlpha([[0, 0], [0.3, 0], [0.46, 0.38], [0.64, 0.78], [0.86, 0.96], [1, 1]]);
+    var apron = new THREE.Mesh(new THREE.CircleGeometry(178, 48), backdropMats.apron);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.y = 0.04;
+    apron.renderOrder = -2;
+    apron.frustumCulled = false;
+    backdropGroup.add(apron);
+    // soft contact shading where forest / hills / peaks meet the ground
+    backdropMats.contact.map = radialAlpha([[0, 0], [0.36, 0], [0.5, 0.3], [0.66, 0.22], [0.84, 0], [1, 0]]);
+    var contact = new THREE.Mesh(new THREE.CircleGeometry(178, 48), backdropMats.contact);
+    contact.rotation.x = -Math.PI / 2;
+    contact.position.y = 0.058;
+    contact.renderOrder = -1;
+    contact.frustumCulled = false;
+    backdropGroup.add(contact);
+    // wide low foothills the forest and peaks rise out of (bases buried)
+    ring(new THREE.IcosahedronGeometry(1, 1), backdropMats.hill, 58, 64, 94, 9, 16, -3.6, 0.34);
+    ring(new THREE.IcosahedronGeometry(1, 1), backdropMats.hill, 38, 92, 126, 13, 21, -4.6, 0.3);
     forestRing = ring(translated(new THREE.ConeGeometry(1.7, 5.4, 7), 2.7),
-      backdropMats.forest, 240, 84, 106, 0.75, 1.3, -0.5);
-    ring(new THREE.IcosahedronGeometry(1, 1), backdropMats.hill, 40, 76, 94, 5.5, 9, -2.4, 0.8);
-    ring(translated(new THREE.ConeGeometry(1, 1, 8), 0.5), backdropMats.peak, 26, 102, 122, 8, 13, -3);
+      backdropMats.forest, 240, 82, 106, 0.75, 1.3, -1.3);
+    ring(new THREE.IcosahedronGeometry(1, 1), backdropMats.hill, 40, 74, 94, 5.5, 9, -2.8, 0.8);
+    ring(translated(new THREE.ConeGeometry(1, 1, 8), 0.5), backdropMats.peak, 26, 100, 122, 9, 14.5, -4.6);
   })();
 
   // ---------- sky life: bird flock, butterflies ----------
@@ -3443,28 +3509,28 @@
   var ATMOSPHERE = [
     { name: 'spring morning', sun: 0xffe3b3, sunI: 1.85, sunOff: [27, 42, 18],
       hemiSky: 0xeaf6ff, hemiGround: 0x6fae56, hemiI: 1.14, fill: 0xbfe0f2, fillI: 0.5,
-      fog: 0xd8f0e8, fogNear: 58, fogFar: 178, skyTop: 0x4aa8dc, skyMid: 0xaee3f2, skyLow: 0xfff2cf,
-      exposure: 1.16, cloud: 0xffffff, forest: 0x8fc484, hill: 0xb5d8a4, peak: 0xc4dcea,
+      fog: 0xd8f0e8, fogNear: 56, fogFar: 164, skyTop: 0x4aa8dc, skyMid: 0xaee3f2, skyLow: 0xe2f0e0,
+      exposure: 1.16, cloud: 0xffffff, forest: 0x6fae62, hill: 0x93c47c, peak: 0xa8c8dc,
       ringY: 1.0, shadowOp: 0.12, mote: 0xfff0b0, moteOp: 0.55, wind: [0.7, 0.25], glow: [-72, 56, -112] },
     { name: 'summer noon', sun: 0xfff3d6, sunI: 2.05, sunOff: [14, 62, 10],
       hemiSky: 0xe8f7ff, hemiGround: 0x4d8f4a, hemiI: 1.24, fill: 0xcfeaf8, fillI: 0.55,
-      fog: 0xcfeef2, fogNear: 62, fogFar: 188, skyTop: 0x2f96d8, skyMid: 0x8fd4ee, skyLow: 0xeafbe8,
-      exposure: 1.2, cloud: 0xffffff, forest: 0x5f9a6c, hill: 0x8fc484, peak: 0xbcd8ea,
+      fog: 0xcfeef2, fogNear: 60, fogFar: 172, skyTop: 0x2f96d8, skyMid: 0x8fd4ee, skyLow: 0xd8f0e4,
+      exposure: 1.2, cloud: 0xffffff, forest: 0x47855c, hill: 0x6fae72, peak: 0x9fc4dc,
       ringY: 1.05, shadowOp: 0.14, mote: 0xc8f78a, moteOp: 0.75, wind: [0.5, 0.15], glow: [-40, 86, -105] },
     { name: 'autumn evening', sun: 0xffb066, sunI: 1.78, sunOff: [42, 25, 16],
       hemiSky: 0xffe0c0, hemiGround: 0x9a6a34, hemiI: 1.02, fill: 0xffc9a0, fillI: 0.42,
-      fog: 0xf2d8b0, fogNear: 52, fogFar: 168, skyTop: 0x5f8fc0, skyMid: 0xf2c184, skyLow: 0xffdfae,
-      exposure: 1.15, cloud: 0xffe4c8, forest: 0xa86a3c, hill: 0xd8a860, peak: 0xccc0cc,
+      fog: 0xf2d8b0, fogNear: 50, fogFar: 156, skyTop: 0x5f8fc0, skyMid: 0xf2c184, skyLow: 0xf2d8b0,
+      exposure: 1.15, cloud: 0xffe4c8, forest: 0x96582e, hill: 0xc08c46, peak: 0xb4a8bc,
       ringY: 1.0, shadowOp: 0.1, mote: 0xffc978, moteOp: 0.7, wind: [1.1, 0.4], glow: [-108, 30, -78] },
     { name: 'desert glare', sun: 0xfff0c8, sunI: 2.18, sunOff: [18, 58, -14],
       hemiSky: 0xfff4dc, hemiGround: 0xd9a85e, hemiI: 1.3, fill: 0xffe8c0, fillI: 0.6,
-      fog: 0xf6e2b8, fogNear: 48, fogFar: 158, skyTop: 0x63b4e0, skyMid: 0xbfe6f2, skyLow: 0xffe9bb,
-      exposure: 1.24, cloud: 0xfff6e2, forest: 0xcbb088, hill: 0xe6cc9c, peak: 0xdcc6ac,
+      fog: 0xf6e2b8, fogNear: 47, fogFar: 148, skyTop: 0x63b4e0, skyMid: 0xbfe6f2, skyLow: 0xf6e2b8,
+      exposure: 1.24, cloud: 0xfff6e2, forest: 0xb89a6c, hill: 0xd9b878, peak: 0xcbb294,
       ringY: 0.55, shadowOp: 0.13, mote: 0xf0d49a, moteOp: 0.65, wind: [1.9, 0.7], glow: [-55, 82, -100] },
     { name: 'winter overcast', sun: 0xe8f0f8, sunI: 1.38, sunOff: [30, 31, 20],
       hemiSky: 0xeef4fa, hemiGround: 0xb8c8d4, hemiI: 1.36, fill: 0xd8e8f4, fillI: 0.72,
-      fog: 0xe4eef4, fogNear: 46, fogFar: 152, skyTop: 0x9fc0d8, skyMid: 0xcfe0ec, skyLow: 0xf4f8fa,
-      exposure: 1.09, cloud: 0xe8f0f6, forest: 0xaecddc, hill: 0xd8eaf4, peak: 0xeaf4fa,
+      fog: 0xe4eef4, fogNear: 45, fogFar: 144, skyTop: 0x9fc0d8, skyMid: 0xcfe0ec, skyLow: 0xe4eef4,
+      exposure: 1.09, cloud: 0xe8f0f6, forest: 0x8fb4c8, hill: 0xbcd6e6, peak: 0xd4e6f2,
       ringY: 1.1, shadowOp: 0.05, mote: 0xffffff, moteOp: 0.4, wind: [1.3, 0.5], glow: [-78, 42, -104] }
   ];
   function atmoState(preset) {
@@ -3513,6 +3579,8 @@
     backdropMats.forest.color.copy(atmoCur.forest);
     backdropMats.hill.color.copy(atmoCur.hill);
     backdropMats.peak.color.copy(atmoCur.peak);
+    backdropMats.apron.color.copy(atmoCur.hill).lerp(atmoCur.hemiGround, 0.45);
+    backdropMats.contact.color.copy(atmoCur.hemiGround).multiplyScalar(0.5);
     if (forestRing) forestRing.scale.y = atmoCur.ringY;
     if (sunGlowA) sunGlowA.position.copy(atmoCur.glow);
     if (sunGlowB) sunGlowB.position.copy(atmoCur.glow);
@@ -4337,8 +4405,9 @@
     var targetAmp = Math.min(1.12, Math.abs(speed) / cruise);
     strideAmp += (targetAmp - strideAmp) * Math.min(1, dt * 2.0);
     if (Math.abs(speed) > 0.02) gaitPhase = ((gaitPhase + dt * speed / (4 * STRIDE_A)) % 1 + 1) % 1;
-    var amp = strideAmp;
-    var bob = Math.sin(gaitPhase * Math.PI * 4) * 0.085 * amp;
+    var tuck = jumpTuckNow();
+    var amp = strideAmp * (1 - 0.78 * tuck);
+    var bob = Math.sin(gaitPhase * Math.PI * 4) * 0.085 * amp + tuck * 0.14;
     var sway = Math.sin(gaitPhase * Math.PI * 2) * 0.07 * amp;
     var limpL = Math.max(0, 62 - Math.min(legHealth[0], legHealth[2])) / 62;
     var limpR = Math.max(0, 62 - Math.min(legHealth[1], legHealth[3])) / 62;
@@ -4347,9 +4416,15 @@
       bob -= Math.abs(Math.sin(gaitPhase * Math.PI * 2)) * 0.13 * limp * Math.max(amp, 0.25);
       sway += (limpR - limpL) * 0.16;
     }
-    castleBody.position.set(sway, bob, 0);
+    castleBody.position.set(sway * (1 - tuck * 0.6), bob, 0);
     castleBody.rotation.z = Math.sin(gaitPhase * Math.PI * 2 + 0.6) * 0.023 * amp + (limpR - limpL) * 0.055;
-    castleBody.rotation.x = Math.sin(gaitPhase * Math.PI * 4 + 1.2) * 0.011 * amp;
+    castleBody.rotation.x = Math.sin(gaitPhase * Math.PI * 4 + 1.2) * 0.011 * amp +
+      (jumpState.airborne ? jumpState.dir * tuck * 0.075 : 0);
+    // landing squash (and a slight stretch at the top of the arc)
+    var squashK = jumpState.squash > 0 ? Math.sin(Math.PI * (1 - jumpState.squash / 0.28)) : 0;
+    castleBody.scale.set(1 + squashK * 0.07 - tuck * 0.015,
+      1 - squashK * 0.13 + tuck * 0.03,
+      1 + squashK * 0.07 - tuck * 0.015);
 
     var L1 = 2.05, L2 = 1.95;
     castleLegs.forEach(function (leg) {
@@ -4369,8 +4444,11 @@
       }
       var legIdx = castleLegs.indexOf(leg);
       var legHurt = Math.max(0, 62 - legHealth[legIdx]) / 62;
-      var footPos = new THREE.Vector3(leg.footX + sway * 0.35,
-        0.15 + lift * amp * (1 - legHurt * 0.55), leg.footZ + fz * amp * (1 - legHurt * 0.35));
+      // airborne: all four legs tuck/fold up under the deck
+      var footPos = new THREE.Vector3(
+        (leg.footX + sway * 0.35) * (1 - tuck * 0.16),
+        0.15 + lift * amp * (1 - legHurt * 0.55) + tuck * 1.25,
+        (leg.footZ + fz * amp * (1 - legHurt * 0.35)) * (1 - tuck * 0.3));
       var hipPos = new THREE.Vector3(leg.hipX + sway, DECK_Y - 0.3 + bob, leg.hipZ);
       var ankle = footPos.clone(); ankle.y += 0.42; ankle.z -= 0.05;
       // two-bone IK for the knee, pole pointing out and away from the body centre
@@ -4396,7 +4474,7 @@
       leg.hipDisc.rotation.x = -Math.atan2(ankle.z - hipPos.z, hipPos.y - ankle.y);
       leg.kneeBall.position.copy(knee);
       leg.foot.position.copy(footPos);
-      leg.foot.rotation.x = pitch * amp;
+      leg.foot.rotation.x = pitch * amp + tuck * (leg.front ? -0.55 : 0.55);
       leg.foot.rotation.z = leg.sx * 0.03 * amp;
     });
 
@@ -4945,6 +5023,56 @@
   var gunFlashTimer = 0, rocketFlashTimer = 0;
   var currentFrame = frameAt(STAGE_DEFS[0].start);
   var currentTarget = null, blockedBy = null;
+  var manualTarget = null;      // Left/Right selected enemy; overrides auto-aim
+  var castleYawOffset = 0;      // castle body yaw toward the selected enemy
+  // ----- jump: Space in place, Space+Up/W forward, Space+Down/S backward.
+  // Airborne above the splash line, mortar shells and sapper blasts (ground
+  // splash) cannot hurt the castle; fireballs still can. Cooldown after
+  // landing stops jump-spam invincibility.
+  var JUMP_DURATION = 0.72, JUMP_HEIGHT = 2.7, JUMP_COOLDOWN = 0.55;
+  var jumpState = { airborne: false, t: 0, dir: 0, cooldown: 0, squash: 0 };
+  function jumpHeightNow() {
+    return jumpState.airborne ? Math.sin(Math.PI * Math.min(1, jumpState.t)) * JUMP_HEIGHT : 0;
+  }
+  function jumpTuckNow() {
+    return jumpState.airborne ? Math.sin(Math.PI * Math.min(1, jumpState.t)) : 0;
+  }
+  function aboveSplash() { return jumpHeightNow() > 0.85; }
+  function startJump(dir) {
+    if (paused || gameOver || shopOpen || chestState === 'opening') return false;
+    if (jumpState.airborne || jumpState.cooldown > 0) return false;
+    jumpState.airborne = true;
+    jumpState.t = 0;
+    jumpState.dir = dir > 0 ? 1 : dir < 0 ? -1 : 0;
+    jumpState.squash = 0;
+    sfx.ensure(); sfx.play('jump', 0.9);
+    var base = castle.position.clone(); base.y = bridgeBump(u) + 0.35;
+    burst(base, [0xc9ae7e, 0xe6d3ac, 0xffffff], 12, 3.2, 0.3, 0.65, 5, true);
+    setStatus(jumpState.dir > 0 ? 'Jumping forward!' :
+      jumpState.dir < 0 ? 'Jumping backward!' : 'Jump! Mortar splash cannot reach you up here.');
+    return true;
+  }
+  function landJump() {
+    jumpState.airborne = false;
+    jumpState.t = 0;
+    jumpState.dir = 0;
+    jumpState.cooldown = JUMP_COOLDOWN;
+    jumpState.squash = 0.28;
+    sfx.play('land', 0.9);
+    shake = Math.max(shake, reducedMotion ? 0.02 : 0.09);
+    var base = castle.position.clone(); base.y = bridgeBump(u) + 0.3;
+    burst(base, [0xc9ae7e, 0xe6d3ac, 0xffffff], 16, 4.2, 0.34, 0.8, 5, true);
+    burst(base, [0x9a7a4e], 6, 2.2, 0.5, 0.9, 3, true);
+  }
+  function updateJump(dt) {
+    if (jumpState.cooldown > 0) jumpState.cooldown = Math.max(0, jumpState.cooldown - dt);
+    if (jumpState.squash > 0) jumpState.squash = Math.max(0, jumpState.squash - dt);
+    if (!jumpState.airborne) return 0;
+    jumpState.t += dt / JUMP_DURATION;
+    if (jumpState.t >= 1) { landJump(); return 0; }
+    // horizontal leap speed (units/sec along the road), eased by the arc
+    return jumpState.dir * 10.4 * (0.55 + 0.85 * Math.sin(Math.PI * jumpState.t));
+  }
   var projectiles = [], particles = [], damageNums = [], enemies = [];
   var hudHpText = document.getElementById('castleHpText');
   var hudHpFill = document.getElementById('castleHpFill');
@@ -6454,6 +6582,7 @@
 
   function killEnemy(e) {
     e.alive = false;
+    if (manualTarget === e) manualTarget = null;
     e.hp = 0;
     e.collapse = 0.0001;
     if (!e.wave) { destroyedStage++; totalDestroyed++; }
@@ -6650,7 +6779,64 @@
     updateHud();
   }
 
+  function targetInRange(e) {
+    if (!e || !e.alive || !e.active || e.dormant) return false;
+    var dist = castle.position.distanceTo(e.group.position);
+    var ahead = e.group.position.clone().sub(castle.position).dot(currentFrame.tan);
+    return dist <= 56 && ahead >= -18;
+  }
+  function targetCandidates() {
+    // every enemy the guns could engage, ordered left-to-right by bearing
+    var list = [];
+    enemies.forEach(function (e) {
+      if (!targetInRange(e)) return;
+      var rel = e.group.position.clone().sub(castle.position);
+      list.push({ e: e, bearing: Math.atan2(rel.dot(currentFrame.right), rel.dot(currentFrame.tan)) });
+    });
+    list.sort(function (a, b) { return a.bearing - b.bearing; });
+    return list.map(function (item) { return item.e; });
+  }
+  function cycleTarget(dir) {
+    if (paused || gameOver || shopOpen) return;
+    var list = targetCandidates();
+    if (!list.length) {
+      manualTarget = null;
+      setStatus('No enemies in range to target yet.');
+      return;
+    }
+    var idx = list.indexOf(manualTarget || currentTarget);
+    var next = idx < 0 ? (dir > 0 ? 0 : list.length - 1) :
+      (idx + dir + list.length) % list.length;
+    manualTarget = list[next];
+    currentTarget = manualTarget;
+    sfx.ensure(); sfx.play('targetLock', 0.85);
+    setStatus('Target locked: ' + manualTarget.name + ' (' + (next + 1) + '/' + list.length +
+      ') — Z gun, X rockets, Left/Right to switch.');
+  }
+  function updateCastleYaw(dt) {
+    // the whole castle visibly turns toward a manually selected enemy;
+    // with no manual selection it eases back to facing along the road
+    var desired = 0;
+    if (manualTarget && targetInRange(manualTarget)) {
+      var dx = manualTarget.group.position.x - castle.position.x;
+      var dz = manualTarget.group.position.z - castle.position.z;
+      var diff = Math.atan2(dx, dz) - currentFrame.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      desired = THREE.MathUtils.clamp(diff, -1.05, 1.05);
+    }
+    var rate = desired !== 0 ? 5.5 : 3.2;
+    castleYawOffset += (desired - castleYawOffset) * Math.min(1, dt * rate);
+    if (Math.abs(desired - castleYawOffset) < 0.001) castleYawOffset = desired;
+  }
   function pickTarget() {
+    if (manualTarget) {
+      if (targetInRange(manualTarget)) return manualTarget;
+      manualTarget = null; // died or left range: hand back to auto-aim
+    }
+    return autoPickTarget();
+  }
+  function autoPickTarget() {
     // Target priority forces decisions: closing sappers first, then repair
     // drones, then shield generators, then mortars, then the road blocker.
     var best = null, bestScore = Infinity;
@@ -6852,6 +7038,9 @@
     stageStartScore = score;
     stageStartDestroyed = totalDestroyed;
     gameOver = false; paused = false; bossAnnounced = false; blockedBy = null; blockedDist = Infinity;
+    manualTarget = null; currentTarget = null; castleYawOffset = 0;
+    jumpState.airborne = false; jumpState.t = 0; jumpState.dir = 0;
+    jumpState.cooldown = 0; jumpState.squash = 0;
     gunTimer = 0; rocketTimer = 0;
     gunHeat = 0; overheated = 0; streakPoints = 0; streakTimer = 0;
     stageDamageTaken = false;
@@ -7112,9 +7301,15 @@
     flashLight.intensity = 55;
     shake = Math.max(shake, reducedMotion ? 0.06 : 0.4);
     sfx.play('explosion', 1);
-    spawnDamageNum(center.clone().add(new THREE.Vector3(0, 2.4, 0)), 'SAPPER HIT!', '#ff7a6a', true);
-    damageCastle(e.def.dmg || 34, castle.position.clone().add(new THREE.Vector3(0, 1.6, 0)),
-      { legChance: 1, legDamage: 24 + e.stage * 3 });
+    if (manualTarget === e) manualTarget = null;
+    if (aboveSplash()) {
+      spawnDamageNum(center.clone().add(new THREE.Vector3(0, 2.4, 0)), 'JUMPED THE SAPPER!', '#8ae08a', true);
+      setStatus('You jumped clean over the sapper blast!');
+    } else {
+      spawnDamageNum(center.clone().add(new THREE.Vector3(0, 2.4, 0)), 'SAPPER HIT!', '#ff7a6a', true);
+      damageCastle(e.def.dmg || 34, castle.position.clone().add(new THREE.Vector3(0, 1.6, 0)),
+        { legChance: 1, legDamage: 24 + e.stage * 3, groundSplash: true });
+    }
     updateHud();
     saveGame(true);
   }
@@ -7226,10 +7421,15 @@
         flashLight.intensity = Math.max(flashLight.intensity, 44);
         shake = Math.max(shake, reducedMotion ? 0.04 : 0.26);
         sfx.play('explosion', 0.9);
-        var cDist = castle.position.distanceTo(sh.target);
-        if (cDist < 4.6) {
-          damageCastle(sh.dmg * (1 - cDist / 7), castle.position.clone().add(new THREE.Vector3(0, 2, 0)),
-            { legChance: 0.8, legDamage: 13 + currentStage * 2 });
+        var groundDist = Math.hypot(castle.position.x - sh.target.x,
+          castle.position.z - sh.target.z);
+        if (groundDist < 4.6 && aboveSplash()) {
+          spawnDamageNum(sh.target.clone().add(new THREE.Vector3(0, 2.6, 0)), 'JUMPED IT!', '#8ae08a', true);
+          setStatus('Mortar splash burst harmlessly under the jumping castle!');
+          score += 15;
+        } else if (groundDist < 4.6) {
+          damageCastle(sh.dmg * (1 - groundDist / 7), castle.position.clone().add(new THREE.Vector3(0, 2, 0)),
+            { legChance: 0.8, legDamage: 13 + currentStage * 2, groundSplash: true });
         } else {
           spawnDamageNum(sh.target.clone().add(new THREE.Vector3(0, 2, 0)), 'MISSED!', '#8ae08a', false);
         }
@@ -7291,7 +7491,7 @@
             .addScaledVector(currentFrame.right, rr(-1.3, 1.3));
           target.y = bridgeBump(u);
           spawnMortarShell(e, target, e.def.dmg || 24, delay);
-          setStatus('Mortar shell incoming — move out of the red circle!');
+          setStatus('Mortar shell incoming — move out of the red circle, or jump (Space) over the splash!');
         }
       } else if (e.kind === 'drone') {
         if (e.rotors) e.rotors.forEach(function (r, ri) { r.rotation.y += dt * (ri % 2 ? -34 : 34); });
@@ -7339,7 +7539,7 @@
             bt.y = bridgeBump(u);
             spawnMortarShell(e, bt, e.def.mortarDmg || 18, bDelay + oi * 0.16);
           });
-          setStatus(e.name + ' mortar barrage — keep moving!');
+          setStatus(e.name + ' mortar barrage — keep moving or jump the splash!');
         }
       }
     });
@@ -7412,6 +7612,9 @@
     // target marker + status
     if (currentTarget) {
       targetMarker.visible = true;
+      var markerCol = manualTarget === currentTarget ? 0x7ae0f8 : 0xffd23e;
+      markerRing.material.color.setHex(markerCol);
+      markerDiamond.material.color.setHex(markerCol);
       targetMarker.position.copy(currentTarget.group.position);
       var ms = currentTarget.kind === 'boss' ? 6.4 : currentTarget.kind === 'checkpost' || currentTarget.kind === 'shielded' ? 4.6 : currentTarget.radius + 1.1;
       var pulse = 1 + Math.sin(elapsed * 6) * 0.07;
@@ -7419,7 +7622,8 @@
       markerDiamond.position.y = currentTarget.labelY + 0.75 + Math.sin(elapsed * 4.2) * 0.22;
       markerDiamond.rotation.y = elapsed * 2.6;
       if (!blockedBy) {
-        setStatus('Target: ' + currentTarget.name + ' · ' + Math.max(0, Math.ceil(currentTarget.hp)) + ' HP');
+        setStatus((manualTarget === currentTarget ? 'Locked: ' : 'Target: ') +
+          currentTarget.name + ' · ' + Math.max(0, Math.ceil(currentTarget.hp)) + ' HP');
       }
     } else {
       targetMarker.visible = false;
@@ -7714,9 +7918,22 @@
       e.preventDefault();
       keys[name] = true;
       if (buttons[name]) buttons[name].classList.add('pressed');
+      // Space pressed a split-second before Up/Down still leaps that way
+      if (jumpState.airborne && jumpState.dir === 0 && jumpState.t < 0.2) {
+        jumpState.dir = name === 'forward' ? 1 : -1;
+      }
     }
-    if (e.code === 'KeyF' || e.code === 'KeyJ') { e.preventDefault(); firing.gun = true; fireBtn.classList.add('pressed'); }
-    if (e.code === 'KeyR' || e.code === 'KeyK') { e.preventDefault(); firing.rocket = true; rocketBtn.classList.add('pressed'); }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) startJump(keys.forward && !keys.back ? 1 : keys.back && !keys.forward ? -1 : 0);
+    }
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      e.preventDefault();
+      if (!e.repeat) cycleTarget(e.code === 'ArrowRight' ? 1 : -1);
+    }
+    // Z = gun, X = rockets (F/J and R/K kept as alternatives)
+    if (e.code === 'KeyZ' || e.code === 'KeyF' || e.code === 'KeyJ') { e.preventDefault(); firing.gun = true; fireBtn.classList.add('pressed'); }
+    if (e.code === 'KeyX' || e.code === 'KeyR' || e.code === 'KeyK') { e.preventDefault(); firing.rocket = true; rocketBtn.classList.add('pressed'); }
     if (e.code === 'KeyU') {
       e.preventDefault();
       if (shopOpen) closeShop();
@@ -7737,8 +7954,8 @@
       keys[name] = false;
       if (buttons[name]) buttons[name].classList.remove('pressed');
     }
-    if (e.code === 'KeyF' || e.code === 'KeyJ') { firing.gun = false; fireBtn.classList.remove('pressed'); }
-    if (e.code === 'KeyR' || e.code === 'KeyK') { firing.rocket = false; rocketBtn.classList.remove('pressed'); }
+    if (e.code === 'KeyZ' || e.code === 'KeyF' || e.code === 'KeyJ') { firing.gun = false; fireBtn.classList.remove('pressed'); }
+    if (e.code === 'KeyX' || e.code === 'KeyR' || e.code === 'KeyK') { firing.rocket = false; rocketBtn.classList.remove('pressed'); }
   });
   window.addEventListener('blur', function () {
     Object.keys(keys).forEach(function (k) { keys[k] = false; });
@@ -7771,6 +7988,18 @@
     });
     btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   });
+  var jumpBtn = document.getElementById('jumpBtn');
+  if (jumpBtn) {
+    jumpBtn.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      jumpBtn.classList.add('pressed');
+      startJump(keys.forward && !keys.back ? 1 : keys.back && !keys.forward ? -1 : 0);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
+      jumpBtn.addEventListener(ev, function () { jumpBtn.classList.remove('pressed'); });
+    });
+    jumpBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
   document.getElementById('upgradeBtn').addEventListener('click', function () {
     if (paused || gameOver) return;
     sfx.ensure(); sfx.play('click');
@@ -8071,8 +8300,9 @@
         }
       }
 
+      var jumpSpeed = (!paused && !gameOver && chestState !== 'opening') ? updateJump(dt) : 0;
       var prevU = u;
-      u = (u + speed * dt / curveLen) % 1;
+      u = (u + (speed + jumpSpeed) * dt / curveLen) % 1;
       // cannot back-walk out of the stage start
       var stageStartT = STAGE_DEFS[currentStage].start;
       if (u < stageStartT && prevU >= stageStartT - 0.001) {
@@ -8098,8 +8328,9 @@
       currentFrame = f;
       var bump = bridgeBump(u);
       var slope = (bridgeBump(u + 0.004) - bridgeBump(u - 0.004)) / (0.008 * curveLen);
-      castle.position.set(f.p.x, 0.05 + bump, f.p.z);
-      castle.rotation.y = f.yaw;
+      updateCastleYaw(dt);
+      castle.position.set(f.p.x, 0.05 + bump + jumpHeightNow(), f.p.z);
+      castle.rotation.y = f.yaw + castleYawOffset;
       castle.rotation.x = -Math.atan(slope);
       castle.rotation.z = 0;
       updateProgress();
@@ -8111,7 +8342,7 @@
         .addScaledVector(f.right, viewSide);
       tmpV.y = viewHeight + bump * 0.6;
       var lookGoal = new THREE.Vector3().copy(castle.position).addScaledVector(f.tan, 5);
-      lookGoal.y = 4.4 + bump;
+      lookGoal.y = 4.4 + bump + jumpHeightNow() * 0.45;
       if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
       var kp = 1 - Math.exp(-2.0 * dt), kt = 1 - Math.exp(-2.6 * dt);
       camPos.lerp(tmpV, kp);
@@ -8187,6 +8418,23 @@
       showError(err && err.message ? err.message : String(err));
     }
   }
+  window.__castleWarrior = {
+    jump: startJump,
+    cycleTarget: cycleTarget,
+    state: function () {
+      return {
+        u: u, stage: currentStage, hp: castleHp, score: score,
+        castleY: castle.position.y, jumpHeight: jumpHeightNow(),
+        airborne: jumpState.airborne, jumpDir: jumpState.dir,
+        jumpCooldown: jumpState.cooldown, castleYawOffset: castleYawOffset,
+        manualTarget: manualTarget ? manualTarget.name : null,
+        currentTarget: currentTarget ? currentTarget.name : null,
+        candidates: targetCandidates().map(function (e) { return e.name; }),
+        firing: { gun: firing.gun, rocket: firing.rocket },
+        enemiesAlive: enemies.filter(function (e) { return e.active && e.alive; }).length
+      };
+    }
+  };
   applySaveAndStart(); // continue from the local save, or start fresh
   requestAnimationFrame(animate);
 })();
