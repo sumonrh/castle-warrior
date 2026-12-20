@@ -508,7 +508,7 @@
   <div class="card">
     <div class="kicker" id="stageCompleteKicker">STAGE 1 / 5 CLEAR</div>
     <h2 id="stageCompleteTitle">Spring complete!</h2>
-    <p id="stageCompleteText">The road is open. The castle is repaired and ready for the next season.</p>
+    <p id="stageCompleteText">The road is open. Battle damage carries over — spend coins in the workshop to repair the castle before the next season.</p>
     <div class="stats">
       <div class="stat"><b id="scScore">0</b><span>SCORE</span></div>
       <div class="stat"><b id="scEnemies">0/2</b><span>DESTROYED</span></div>
@@ -4816,6 +4816,10 @@
     legHealth.forEach(function (h) { missing += 100 - h; });
     return missing <= 1 ? 0 : Math.max(20, Math.ceil(missing * 0.45 / 5) * 5);
   }
+  function castleRepairCost() {
+    var missing = Math.max(0, CASTLE_MAX_HP - castleHp);
+    return missing < 1 ? 0 : Math.max(15, Math.ceil(missing * 0.22 / 5) * 5);
+  }
   function rocketSplashRadius() { return ROCKET_SPLASH * (1 + runUpgrades.splash * 0.28); }
   var coins = [];
   var chestState = 'hidden', chestTimer = 0, chestStage = -1;
@@ -6350,6 +6354,23 @@
           (coinsBalance < armorCost() ? ' disabled' : '') +
           '><span class="coin-dot" aria-hidden="true"></span> ' + armorCost() + ' &nbsp;·&nbsp; UPGRADE</button>') +
       '</div>' +
+      '<div class="shop-card' + (lastBoughtId === 'repair' ? ' just-bought' : '') + '">' +
+      '<span class="shop-icon" aria-hidden="true">' + weaponIcon('armor') + '</span>' +
+      '<h3>Castle Repair</h3>' +
+      '<span class="shop-level">HP ' + Math.ceil(castleHp) + ' / ' + CASTLE_MAX_HP + '</span>' +
+      '<span class="shop-stats">' + Math.round(castleHp / Math.max(1, CASTLE_MAX_HP) * 100) + '% intact</span>' +
+      '<p class="shop-effect">' + (castleRepairCost() === 0
+        ? 'Castle walls and roof are fully intact.'
+        : 'Damage carries into the next stage. Spend coins to patch walls and restore HP' +
+          (coinsBalance < castleRepairCost() ? ' — or spend what you have on a partial repair.' : '.')) + '</p>' +
+      (castleRepairCost() === 0
+        ? '<button type="button" class="buy-btn equipped-btn" disabled>FULL HP</button>'
+        : '<button type="button" class="buy-btn" data-buy-repair="1"' +
+          (coinsBalance <= 0 ? ' disabled' : '') +
+          '><span class="coin-dot" aria-hidden="true"></span> ' +
+          Math.min(coinsBalance, castleRepairCost()) + ' &nbsp;·&nbsp; ' +
+          (coinsBalance < castleRepairCost() ? 'PARTIAL REPAIR' : 'REPAIR CASTLE') + '</button>') +
+      '</div>' +
       '<div class="shop-card' + (lastBoughtId === 'legs' ? ' just-bought' : '') + '">' +
       '<span class="shop-icon" aria-hidden="true">' + weaponIcon('armor') + '</span>' +
       '<h3>Leg Repair</h3>' +
@@ -6459,11 +6480,30 @@
     armorLevel++;
     recalcMaxHp();
     castleHp = Math.min(CASTLE_MAX_HP, castleHp + 40);
+    updateCastleDamageState(false);
     lastBoughtId = 'armor';
     sfx.play('upgrade');
     burst(castle.position.clone().add(new THREE.Vector3(0, 6.5, 0)),
       [0xffd23e, 0xfff3b0, 0xf28c28], 26, 5.5, 0.3, 1.0, 6, false);
     setStatus('Armor upgraded to level ' + armorLevel + '!');
+    updateShopUi();
+    updateHud();
+    saveGame(true);
+  }
+  function buyCastleRepair() {
+    var cost = castleRepairCost();
+    if (cost <= 0 || coinsBalance <= 0) { sfx.play('denied'); return; }
+    var missing = Math.max(0, CASTLE_MAX_HP - castleHp);
+    var spend = Math.min(coinsBalance, cost);
+    var frac = spend / cost;
+    coinsBalance -= spend;
+    castleHp = Math.min(CASTLE_MAX_HP, castleHp + missing * frac);
+    updateCastleDamageState(false);
+    lastBoughtId = 'repair';
+    sfx.play('upgrade');
+    burst(castle.position.clone().add(new THREE.Vector3(0, 6.2, 0)),
+      [0x7ae0a8, 0xffd23e, 0xfff3b0], 28, 5.5, 0.32, 1.0, 6, false);
+    setStatus('Castle repaired to ' + Math.ceil(castleHp) + '/' + CASTLE_MAX_HP + ' HP!');
     updateShopUi();
     updateHud();
     saveGame(true);
@@ -6488,10 +6528,12 @@
     var buyBtn = e.target.closest ? e.target.closest('[data-buy]') : null;
     var equipBtn = e.target.closest ? e.target.closest('[data-equip]') : null;
     var armorBtn = e.target.closest ? e.target.closest('[data-buy-armor]') : null;
+    var repairBtn = e.target.closest ? e.target.closest('[data-buy-repair]') : null;
     var legsBtn = e.target.closest ? e.target.closest('[data-buy-legs]') : null;
     if (buyBtn && !buyBtn.disabled) buyWeapon(buyBtn.getAttribute('data-buy'));
     else if (equipBtn && !equipBtn.disabled) equipWeapon(equipBtn.getAttribute('data-equip'));
     else if (armorBtn && !armorBtn.disabled) buyArmor();
+    else if (repairBtn && !repairBtn.disabled) buyCastleRepair();
     else if (legsBtn && !legsBtn.disabled) buyLegRepair();
   });
 
@@ -7448,9 +7490,9 @@
       document.getElementById(id).classList.remove('show');
     });
   }
-  // Start a stage: only its enemies are active, castle fully repaired.
-  // teleport=false continues seamlessly from the previous finish gate.
-  function activateStage(stageIdx, teleport) {
+  // Start a stage: only its enemies are active.
+  // preserveHp=true carries current castle HP & damage state into the next stage.
+  function activateStage(stageIdx, teleport, preserveHp) {
     currentStage = stageIdx;
     pendingNextStage = null;
     highestStageUnlocked = Math.max(highestStageUnlocked, stageIdx);
@@ -7460,7 +7502,7 @@
     shopOpen = false; shopReturn = null;
     snapshotProgression();
     recalcMaxHp();
-    castleHp = CASTLE_MAX_HP;
+    castleHp = preserveHp ? Math.max(1, Math.min(CASTLE_MAX_HP, castleHp)) : CASTLE_MAX_HP;
     castleDying = false; castleDeathTimer = 0; castleDeathStage = 0;
     castleBody.position.set(0, 0, 0);
     castleBody.rotation.set(0, 0, 0);
@@ -7554,9 +7596,9 @@
       (noDamage ? ' · NO DAMAGE +' + coinBonus + ' COINS!' : '');
     document.getElementById('stageCompleteTitle').textContent = st.name + ' complete!';
     document.getElementById('stageCompleteText').textContent = perfect
-      ? 'Boss defeated and every enemy destroyed — perfect clear! The castle is repaired for ' + STAGE_DEFS[stageIdx + 1].name + '.'
-      : 'Boss defeated, chest opened, and through the finish gate! The castle is repaired for ' + STAGE_DEFS[stageIdx + 1].name +
-        ' — destroy every enemy next time for a perfect-clear bonus.';
+      ? 'Boss defeated and every enemy destroyed — perfect clear! Castle HP and damage carry over into ' + STAGE_DEFS[stageIdx + 1].name + '.'
+      : 'Boss defeated, chest opened, and through the finish gate! Castle HP and damage carry over into ' + STAGE_DEFS[stageIdx + 1].name +
+        ' — spend coins in the workshop to repair before marching on.';
     document.getElementById('scScore').textContent = score;
     document.getElementById('scEnemies').textContent = destroyedStage + '/' + stageEnemyCount(stageIdx);
     document.getElementById('scBonus').textContent = '+' + bonus;
@@ -9098,6 +9140,14 @@
         buy: function () { buyArmor(); }
       });
     }
+    var rc = castleRepairCost();
+    if (rc > 0) {
+      items.push({
+        label: 'Repair Castle (' + Math.min(coinsBalance, rc) + 'c)',
+        canBuy: coinsBalance > 0, locked: false,
+        buy: function () { buyCastleRepair(); }
+      });
+    }
     var lc = legRepairCost();
     if (lc > 0) {
       items.push({
@@ -9650,7 +9700,7 @@
     activateStage(4, true);
   });
   document.getElementById('nextStageBtn').addEventListener('click', function () {
-    if (currentStage < 4) activateStage(currentStage + 1, true);
+    if (currentStage < 4) activateStage(currentStage + 1, true, true);
   });
   stagePipBtns.forEach(function (btn, i) {
     btn.addEventListener('click', function () { sfx.ensure(); sfx.play('click'); selectStage(i); });
