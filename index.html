@@ -1368,23 +1368,6 @@
         m.envMapIntensity = 1.35;
         m.bumpMap = paperTex;
         m.bumpScale = 0.015;
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         m.bumpMap = paperTex;
         m.bumpScale = 0.025;
@@ -3369,24 +3352,7 @@
         var px = -4.6 + i * 1.15 + rr(-0.2, 0.2);
         if (zone === 2 && rand() < 0.4) {
           blob(rr(0.3, 0.44), 0xe8722a, px, 0.5, rz2, g, { sy: 0.8, cast: false });
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           cone(rr(0.3, 0.42), rr(0.65, 0.95), 6, cropCols[(row + i) % 3], px, 0.62, rz2, g, { cast: false });
         }
       }
@@ -3532,23 +3498,6 @@
       } else if (kind === 'goat') {
         cone(0.07, 0.5, 6, 0xb8a888, sd * 0.16, 0.92, 0.12, head, { rz: sd * -0.5, rx: -0.5, cast: false });
         cone(0.11, 0.36, 6, conf.body, sd * 0.32, 0.6, 0.2, head, { rz: sd * -1.2, sz: 0.45, cast: false });
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         cone(0.1, 0.34, 6, conf.head, sd * 0.3, 0.58, 0.22, head, { rz: sd * -1.25, sz: 0.45, cast: false });
       }
@@ -3633,23 +3582,6 @@
       if (zone === 3) {
         if (hi3 === 0) thatchedHut(hp.t, hp.side);
         else marketStall(hp.t, hp.side, pick(['#e03a2e', '#2a9d8f', '#9b59b6']), '#fff6e0');
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         var s = rr(0.88, 1.05);
         var cg = cottage(hp.t, hp.side, theme.wall[hi3 % 2], theme.roof[hi3 % 2], s);
@@ -3693,23 +3625,6 @@
         if (spotFree(hb.x, hb.z, 1.2)) hayBaleProp(hb.x, hb.z, rr(0, 3));
         var hb2 = localPoint(at, aside, -8.8, 10.5);
         if (spotFree(hb2.x, hb2.z, 1.2)) hayBaleProp(hb2.x, hb2.z, rr(0, 3));
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         var bp = localPoint(at, aside, 0, 10);
         if (spotFree(bp.x, bp.z, 4.6) && waterClear(bp.x, bp.z, 4)) barnProp(bp.x, bp.z, bp.yawToRoad);
@@ -3891,24 +3806,7 @@
         if (zone === 2 || zone === 4) {
           var s = rr(0.28, 0.62);
           addDetail('disc', t, x, y + 0.14, z, pick(pal.flower), s * rr(1, 1.5), 1, s, rr(0, 3));
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           var fs = rr(0.8, 1.5);
           addDetail('stem', t, x, y + 0.04, z, 0x3f9e4d, fs, fs, fs);
           addDetail('flower', t, x, y + 0.04, z, pick(pal.flower), fs, fs * 0.85, fs);
@@ -3950,24 +3848,7 @@
           if (rand() < 0.55) {
             var ds = rr(0.7, 1.7);
             addDetail('bush', t, x, y + ds * 0.16, z, 0xdceaf4, ds * 1.35, ds * 0.34, ds);
-          } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+          } else {
             var ts = rr(0.8, 1.6);
             addDetail('twig', t, x, y + 0.03, z, pick([0x6a4e34, 0x7a5c40]), ts, ts, ts,
               rr(0, 3), rr(-0.4, 0.4), rr(-0.4, 0.4));
@@ -3981,24 +3862,7 @@
           addDetail('mushStem', t, x, y + 0.03, z, 0xfff2dc, ms, ms, ms);
           addDetail('mushCap', t, x, y + 0.03, z,
             pick([0xe03a2e, 0xe8722a, 0xc94f1e, 0xf28c28]), ms, ms, ms);
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           var fs2 = rr(0.9, 1.6);
           addDetail('fern', t, x, y + 0.04, z, pick(pal.tuft), fs2, fs2, fs2);
         }
@@ -4356,47 +4220,13 @@
         var fx = dx / dist, fz = dz / dist;
         an.vx += (fx * 7.5 - an.vx) * Math.min(1, dt * 3.2);
         an.vz += (fz * 7.5 - an.vz) * Math.min(1, dt * 3.2);
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         var hx = an.homeX - px, hz = an.homeZ - pz;
         var hd = Math.sqrt(hx * hx + hz * hz);
         if (hd > 2.2) {
           an.vx += ((hx / hd) * 2.1 - an.vx) * Math.min(1, dt * 1.6);
           an.vz += ((hz / hd) * 2.1 - an.vz) * Math.min(1, dt * 1.6);
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           an.vx *= Math.max(0, 1 - dt * 2.4);
           an.vz *= Math.max(0, 1 - dt * 2.4);
         }
@@ -4477,23 +4307,6 @@
         v.obj.rotation.y = v.yaw;
         v.armL.rotation.x = Math.sin(elapsed * 8 + v.phase) * 0.55;
         v.armR.rotation.x = -Math.sin(elapsed * 8 + v.phase) * 0.55;
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         v.obj.visible = true;
         v.obj.position.y = groundHeightAt(px, pz) + Math.sin(elapsed * 2 + v.phase) * 0.02;
@@ -4507,24 +4320,7 @@
           v.obj.rotation.y = v.yaw;
           v.armR.rotation.z = 2.55 + Math.sin(elapsed * 6.5 + v.phase) * 0.5;
           v.armR.rotation.x = 0;
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           v.armR.rotation.z += (0.28 - v.armR.rotation.z) * Math.min(1, dt * 4);
         }
         v.armL.rotation.x = Math.sin(elapsed * 1.6 + v.phase) * 0.14;
@@ -4820,23 +4616,6 @@
         // stance: foot planted flat, travelling straight back at ground speed
         fz = STRIDE_A * (1 - 4 * p);
         lift = 0; pitch = 0;
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         // swing: lift clear, bend, swing forward, plant
         var s = (p - 0.5) * 2;
@@ -6233,44 +6012,10 @@
           if (Math.abs(c.vel.y) > 2.4) {
             c.vel.y = -c.vel.y * 0.38;
             c.vel.x *= 0.55; c.vel.z *= 0.55;
-          } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+          } else {
             c.landed = true;
           }
         }
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         c.mesh.position.y = c.target.y + Math.sin(elapsed * 3.2 + c.phase) * 0.13;
         // gentle magnet once the castle strides close, so no coin is left
@@ -6578,24 +6323,7 @@
         } else if (!unlocked) {
           btn = '<button type="button" class="buy-btn" disabled>Unlocks Stage ' + (def.unlockStage + 1) +
             ' · ' + STAGE_DEFS[def.unlockStage].name + '</button>';
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           btn = '<button type="button" class="buy-btn" data-buy="' + def.id + '"' +
             (coinsBalance < def.price ? ' disabled' : '') +
             '><span class="coin-dot" aria-hidden="true"></span> ' + def.price + ' &nbsp;·&nbsp; BUY</button>';
@@ -7218,23 +6946,6 @@
         spawnDustRing(basePos, 18.0, 3.2, 22, e.spawnYaw, 3.0);
         spawnDebrisBurst(basePos, 22, 10.0, 2.0, 1.5, 6.8, 8.5, 9.5, debCols, basePos.y, e.spawnYaw);
         shake = Math.max(shake, reducedMotion ? 0.06 : 0.34);
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         // Watchtower / Mortar structural crack + splinter burst + base dust ring
         burst(center, [0xffd23e, 0xf28c28, 0xe03a2e], 22, 6.5, 0.34, 0.85, 8, false);
@@ -8088,23 +7799,6 @@
         overheated = Math.max(0, overheated - dt);
         gunHeat = Math.max(30, gunHeat - dt * 27);
         if (overheated === 0) setStatus('Gun cooled — ready!');
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         var decay = (firing.gun ? 8 : 30) * (1 + runUpgrades.coolant * 0.4);
         gunHeat = Math.max(0, gunHeat - decay * dt);
@@ -8138,23 +7832,6 @@
         pursuerActive = false;
         pursuerIdleTimer = 0;
         if (pursuerGap < 44) pursuerU -= Math.min(44 - pursuerGap, 6 * dt) / curveLen;
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         // Track idle / stalling time when not moving forward
         if (speed > 1.2) {
@@ -8167,24 +7844,7 @@
               setStatus(PURSUERS[currentStage].name + ' recedes — keep advancing!');
             }
           }
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           pursuerCalmTimer = 0;
           // Slow timer slightly while actively shooting a road blocker so firefights feel fair
           var idleRate = (blockedBy && (firing.gun || firing.rocket)) ? 0.35 : 1.0;
@@ -8206,24 +7866,7 @@
             pursuerGap = 54;
             sfx.play('pursuerWarn', 0.9);
             setStatus(PURSUERS[currentStage].name + ' is closing in — keep moving forward!');
-          } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+          } else {
             // Keep dormant disaster parked safely behind out of sight
             var parkU = u - 88 / curveLen;
             if (pursuerU > parkU) pursuerU -= Math.min(pursuerU - parkU, 7 * dt / curveLen);
@@ -8252,23 +7895,6 @@
           damageCastle(acc, castle.position.clone().add(new THREE.Vector3(0, 2.4, 0)),
             { quiet: true, legChance: 0.55, legDamage: 2.4 });
         }
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         pursuerDmgAcc = 0;
       }
@@ -8427,24 +8053,7 @@
         } else if (groundDist < 4.6) {
           damageCastle(sh.dmg * (1 - groundDist / 7), castle.position.clone().add(new THREE.Vector3(0, 2, 0)),
             { legChance: 0.8, legDamage: 13 + currentStage * 2, groundSplash: true });
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           spawnDamageNum(sh.target.clone().add(new THREE.Vector3(0, 2, 0)), 'MISSED!', '#8ae08a', false);
         }
         scene.remove(sh.ring); scene.remove(sh.disc); scene.remove(sh.shell);
@@ -8743,24 +8352,7 @@
             .multiplyScalar(pr.speed);
           var turn = Math.min(1, dt * 3.4);
           pr.vel.lerp(desired, turn).normalize().multiplyScalar(pr.speed);
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           pr.vel.y -= dt * 3.2; // unguided: straight flight, gentle drop
         }
         pr.trailTimer -= dt;
@@ -8810,23 +8402,6 @@
           if (rd < re.radius && rd < bestRd) { bestRd = rd; bestRe = re; }
         }
         if (bestRe) { explodeRocket(pr, pr.mesh.position.clone()); hit = true; }
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else { // gun tracer: closest enemy it actually reaches takes the hit
         var bestGe = null, bestGd = Infinity;
         for (var gi2 = 0; gi2 < enemies.length; gi2++) {
@@ -8843,24 +8418,7 @@
         } else if (pr.kind === 'enemy') {
           burst(pr.mesh.position.clone(), [0xffd23e, 0xff7a2e, 0xe03a2e], 12, 4.5, 0.3, 0.6, 7, false);
           burst(pr.mesh.position.clone(), [0x5a4a3a], 4, 1.6, 1.8, 1.1, -0.8, true);
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           burst(pr.mesh.position.clone(), [0xc9ae7e, 0xffffff], 5, 3, 0.2, 0.5, 7, false);
         }
         hit = true;
@@ -9042,23 +8600,6 @@
           e.collapse = 0;
           if (e.rubble) e.rubble.scale.set(1, 1, 1);
         }
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         // Non-building units (sapper, drone, generator): quick shatter
         e.parts.forEach(function (part) {
@@ -9096,44 +8637,10 @@
           db.vel.z *= 0.56;
           db.spin.multiplyScalar(0.45);
           db.bounces++;
-        } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+        } else {
           db.vel.set(0, 0, 0);
           db.spin.set(0, 0, 0);
         }
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         db.mesh.rotation.x += db.spin.x * dt;
         db.mesh.rotation.y += db.spin.y * dt;
@@ -9166,23 +8673,6 @@
         var grow = pt.size * (1.7 - lf * 0.9);
         pt.mesh.scale.set(grow, grow, 1);
         pt.mesh.material.opacity = 0.5 * Math.min(1, lf * 2.4);
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         pt.mesh.rotation.x += pt.spin.x * dt;
         pt.mesh.rotation.y += pt.spin.y * dt;
@@ -10039,23 +9529,6 @@
       sfx.ensure(); sfx.play('click');
       if (inXr) {
         if (!paused && !gameOver) { vrShopOpen = true; paused = true; vrShopIdx = 0; }
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         if (shopOpen) closeShop();
         else if (!paused && !gameOver) openShop(null);
@@ -10075,23 +9548,6 @@
       sfx.ensure(); sfx.play('click');
       if (inXr && activeSession) {
         activeSession.end().catch(function () {});
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         if (settingsOpen) closeSettingsModal();
         else if (!shopOpen) openSettingsModal();
@@ -10311,24 +9767,7 @@
             normArr[o] = ne[0] * nx + ne[3] * ny + ne[6] * nz;
             normArr[o + 1] = ne[1] * nx + ne[4] * ny + ne[7] * nz;
             normArr[o + 2] = ne[2] * nx + ne[5] * ny + ne[8] * nz;
-          } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
-      } else {
+          } else {
             normArr[o + 1] = 1;
           }
           if (uv) {
@@ -10519,23 +9958,6 @@
         if (!paused && blockedDist < blockedBy.stopDist + 2.5) {
           setStatus('Road blocked by ' + blockedBy.name + ' (' + Math.max(0, Math.ceil(blockedBy.hp)) + ' HP) — blast it open!');
         }
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         blockedBy = null;
       }
@@ -10646,23 +10068,6 @@
         while (dyaw < -Math.PI) dyaw += Math.PI * 2;
         vrRigYaw += dyaw * Math.min(1, dt * (cm.firstPerson ? 12 : 4.5));
         cameraRig.rotation.set(0, vrRigYaw + Math.PI, 0);
-      } else if (cm.rpg) {
-        // Isometric ARPG / Diablo-style high diagonal overview looking down at the castle & road
-        camFwd.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-        var dRpg = cm.dist * (inXrNow ? 0.85 : camDistMult);
-        var sRpg = cm.side * (inXrNow ? 0.85 : camDistMult);
-        var hRpg = cm.height * (inXrNow ? 0.78 : (0.92 + 0.08 * camDistMult));
-        tmpV.copy(castle.position)
-          .addScaledVector(camFwd, -dRpg)
-          .addScaledVector(f.right, sRpg);
-        tmpV.y = hRpg + bump * 0.92 - (inXrNow ? 1.55 : 0);
-        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.3;
-        desiredYaw = Math.atan2(lookGoal.x - tmpV.x, lookGoal.z - tmpV.z);
-        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-        var kr = 1 - Math.exp(-4.5 * dt);
-        camPos.lerp(tmpV, kr);
-        camTarget.lerp(lookGoal, kr);
       } else {
         vrRigInit = false;
         cameraRig.position.set(0, 0, 0);
