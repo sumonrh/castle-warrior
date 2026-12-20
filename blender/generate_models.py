@@ -630,184 +630,526 @@ def generate_castle_body():
 
 
 # =====================================================================
-# 1b. HERO CASTLE INTERMEDIATE DAMAGE STATES (25%, 50%, 75% Damage)
+# 1b. HERO CASTLE INTERMEDIATE DAMAGE STATES (Full-Detail 25%, 50%, 75% Damage)
 # =====================================================================
 def build_damaged_castle_variant(node_name, pal, dmg):
-    """Build a Blender hero castle at dmg = 25, 50, or 75 percent battle damage."""
+    """
+    Build a high-detail Blender hero castle at dmg = 25, 50, or 75 percent battle damage.
+    Preserves ALL architectural craft (shutters, arched doors, rose windows, clock dials,
+    half-timber diagonal braces, planters, ivy, lanterns, boiler, barrels, crates, spire bands)
+    while sculpting realistic cannonball breaches, branched masonry cracks, broken shutters,
+    slipped shingles, exposed trusses, and glowing interior embers.
+    """
     mb = MeshBuilder(node_name, pal)
     DECK_Y = 4.35
-    wall_mat = "scorch_wall" if dmg >= 25 else "cream"
-    beam_mat = "charred_wood" if dmg >= 50 else "timber_dark"
-    plank_m1 = "timber" if dmg >= 50 else "plank_a"
-    plank_m2 = "charred_wood" if dmg >= 75 else "plank_b"
-    win_mat = "ember_glow" if dmg >= 75 else ("scorch_dark" if dmg >= 50 else "window")
+    wall_mat = "cream2" if dmg == 25 else "scorch_wall"
+    beam_mat = "timber" if dmg == 25 else ("timber_dark" if dmg == 50 else "charred_wood")
+    beam_dark = "timber_dark" if dmg < 75 else "charred_wood"
+    plank_a = "plank_a" if dmg == 25 else ("plank_b" if dmg == 50 else "timber")
+    plank_b = "plank_b" if dmg == 25 else ("timber" if dmg == 50 else "charred_wood")
+    brass_m = "brass" if dmg == 25 else ("rust" if dmg == 50 else "rust_dark")
+    hull_m = "dark_teal" if dmg < 75 else "steel_dark"
+    teal_m = "teal" if dmg < 75 else "dark_teal"
+    rng = random.Random(1000 + dmg * 37)
 
-    # Riveted armored boat hull (dented / scorched at higher damage)
-    mb.cyl(1.0, 0.56, 1.08, segs=24, x=0, y=DECK_Y - 0.74, z=0, mat="scorch_dark" if dmg >= 75 else "dark_teal", scale=(1.76, 1, 2.48), bevel=0.05)
-    mb.box(0.28, 0.42, 4.1, x=0, y=DECK_Y - 1.18, z=0, mat="rust_dark" if dmg >= 50 else "brass", bevel=0.04)
+    # Helper: fine branched zigzag masonry fissure crack flush on a wall face
+    def wall_crack(wx, wy, wz, ry, scale=1.0, branches=3):
+        ca, sa = math.cos(ry), math.sin(ry)
+        def loc(lx, ly, lz):
+            return (wx + lx * ca + lz * sa, wy + ly, wz - lx * sa + lz * ca)
+        for bi in range(branches):
+            ang = -0.9 + bi * (1.8 / max(1, branches - 1)) + rng.uniform(-0.2, 0.2)
+            px, py = 0.0, 0.0
+            for si in range(4):
+                seg_len = rng.uniform(0.16, 0.28) * scale
+                ang += rng.uniform(-0.55, 0.55)
+                nx = px + math.cos(ang) * seg_len
+                ny = py + math.sin(ang) * seg_len
+                mx, my = (px + nx) * 0.5, (py + ny) * 0.5
+                seg_ang = math.atan2(ny - py, nx - px)
+                mb.box(seg_len * 1.08, 0.032 * scale, 0.035, *loc(mx, my, 0.012),
+                       mat="scorch_dark", rot=(0, ry, seg_ang), bevel=0.004)
+                px, py = nx, ny
+
+    # Helper: organic jagged cannonball breach (recessed hollow + broken bricks + snapped wooden lath + embers)
+    def cannon_breach(wx, wy, wz, ry, rad=0.38, fiery=False):
+        ca, sa = math.cos(ry), math.sin(ry)
+        def loc(lx, ly, lz):
+            return (wx + lx * ca + lz * sa, wy + ly, wz - lx * sa + lz * ca)
+        # Jagged organic dark breach cavity
+        for ci in range(5):
+            ang = ci * (math.pi * 2 / 5) + rng.uniform(-0.3, 0.3)
+            r_off = rad * rng.uniform(0.12, 0.42)
+            mb.ico(rad * rng.uniform(0.42, 0.65), 1,
+                   *loc(math.cos(ang) * r_off, math.sin(ang) * r_off, -0.02),
+                   mat="scorch_dark", scale=(1.1, 0.95, 0.32))
+        # Scorched plaster rim & broken brick chips around perimeter
+        for bi in range(7):
+            ang = bi * (math.pi * 2 / 7) + rng.uniform(-0.25, 0.25)
+            rx_b = math.cos(ang) * rad * rng.uniform(0.75, 1.05)
+            ry_b = math.sin(ang) * rad * rng.uniform(0.75, 1.05)
+            mb.box(rng.uniform(0.12, 0.22), rng.uniform(0.08, 0.14), 0.07,
+                   *loc(rx_b, ry_b, 0.02),
+                   mat="stone_plinth" if bi % 2 else "scorch_wall",
+                   rot=(rng.uniform(-0.2, 0.2), ry, ang + rng.uniform(-0.4, 0.4)), bevel=0.012)
+        # Exposed snapped wooden lath studs crossing the cavity
+        for li in range(3):
+            ly_s = (-0.42 + li * 0.42) * rad
+            mb.strut(loc(-rad * 0.92, ly_s, 0.01), loc(rad * rng.uniform(-0.1, 0.35), ly_s + rng.uniform(-0.08, 0.08), 0.06),
+                     0.038, 0.022, segs=6, mat="charred_wood")
+            mb.strut(loc(rad * 0.92, ly_s * 0.7, 0.01), loc(rad * rng.uniform(0.15, 0.48), ly_s * 0.7 + rng.uniform(-0.06, 0.06), 0.05),
+                     0.036, 0.020, segs=6, mat="timber_dark")
+        # Radiating masonry cracks
+        wall_crack(wx, wy, wz, ry, scale=rad * 2.2, branches=4)
+        # Glowing interior embers deep inside breach at heavy damage
+        if fiery:
+            for ei in range(3):
+                mb.ico(rad * rng.uniform(0.22, 0.38), 1,
+                       *loc(rng.uniform(-0.28, 0.28) * rad, rng.uniform(-0.25, 0.25) * rad, 0.03),
+                       mat="ember_glow", scale=(1.1, 0.9, 0.35))
+
+    # --- Riveted armored oval boat hull + keel + brass ribs ---
+    mb.cyl(1.0, 0.56, 1.08, segs=24, x=0, y=DECK_Y - 0.74, z=0, mat=hull_m, scale=(1.76, 1, 2.48), bevel=0.05)
+    mb.box(0.28, 0.42, 4.1, x=0, y=DECK_Y - 1.18, z=0, mat=brass_m, bevel=0.04)
     for rz in (-1.4, -0.7, 0.0, 0.7, 1.4):
         hw = 1.72 * math.sqrt(max(0.1, 1.0 - (rz / 2.55) ** 2))
-        mb.box(hw * 2.04, 0.14, 0.14, x=0, y=DECK_Y - 0.58, z=rz, mat="rust" if dmg >= 50 else "brass", bevel=0.02)
-    mb.cyl(1.02, 0.96, 0.22, segs=24, x=0, y=DECK_Y - 0.32, z=0, mat="rust" if dmg >= 50 else "brass", scale=(1.82, 1, 2.56), bevel=0.03)
-    # Bowsprit (bent at 50%, snapped off at 75%)
-    if dmg < 75:
-        mb.strut((0, DECK_Y - 0.2, 2.42), (0.12 if dmg >= 50 else 0, DECK_Y + (0.35 if dmg >= 50 else 0.55), 3.15 if dmg >= 50 else 3.45), 0.13, 0.05, segs=10, mat=beam_mat)
-    # Deck rim & planks (missing/charred planks at 50% and 75%)
+        mb.box(hw * 2.04, 0.14, 0.14, x=0, y=DECK_Y - 0.58, z=rz, mat=brass_m, bevel=0.02)
+    mb.cyl(1.02, 0.96, 0.22, segs=24, x=0, y=DECK_Y - 0.32, z=0, mat=brass_m, scale=(1.82, 1, 2.56), bevel=0.03)
+    # Bowsprit & figurehead (intact at 25%, bent/cracked at 50%, snapped splintered stub at 75%)
+    if dmg == 25:
+        mb.strut((0, DECK_Y - 0.2, 2.42), (0, DECK_Y + 0.55, 3.45), 0.13, 0.05, segs=10, mat=beam_dark)
+        mb.torus(0.18, 0.04, 16, 8, x=0, y=DECK_Y + 0.12, z=2.82, mat="gold", rot=(math.pi / 2 - 0.5, 0, 0))
+        mb.sphere(0.16, 12, 8, x=0, y=DECK_Y + 0.58, z=3.48, mat="gold")
+    elif dmg == 50:
+        mb.strut((0, DECK_Y - 0.2, 2.42), (0.14, DECK_Y + 0.32, 3.22), 0.13, 0.05, segs=10, mat=beam_dark)
+        mb.torus(0.18, 0.04, 16, 8, x=0.06, y=DECK_Y + 0.06, z=2.78, mat="brass", rot=(math.pi / 2 - 0.3, 0.18, 0))
+        mb.sphere(0.15, 10, 8, x=0.14, y=DECK_Y + 0.34, z=3.24, mat="rust")
+    else:
+        mb.strut((0, DECK_Y - 0.2, 2.42), (-0.08, DECK_Y + 0.08, 2.86), 0.13, 0.08, segs=8, mat="charred_wood")
+
+    # Heavy deck rim & individual beveled wooden deck planks (popped/charred with damage)
     mb.cyl(1.0, 1.0, 0.32, segs=28, x=0, y=DECK_Y - 0.11, z=0, mat=beam_mat, scale=(1.96, 1, 2.76), bevel=0.04)
-    mb.cyl(1.0, 1.0, 0.10, segs=28, x=0, y=DECK_Y + 0.04, z=0, mat=plank_m1, scale=(1.88, 1, 2.68))
+    mb.cyl(1.0, 1.0, 0.10, segs=28, x=0, y=DECK_Y + 0.04, z=0, mat=plank_a, scale=(1.88, 1, 2.68))
     idx = 0
     pz = -2.30
     while pz <= 2.31:
         half_w = 1.82 * math.sqrt(max(0.0, 1.0 - (pz / 2.62) ** 2)) - 0.06
-        if half_w >= 0.30 and not (dmg >= 75 and idx % 4 == 1):
-            tilt = (0.08 if idx % 3 == 0 else -0.06) if dmg >= 50 else 0.0
-            mb.box(half_w * 2, 0.04, 0.40, x=0, y=DECK_Y + 0.10, z=pz,
-                   mat=plank_m2 if idx % 2 == 0 else plank_m1, rot=(0, 0, tilt), bevel=0.012)
+        if half_w >= 0.30 and not (dmg >= 75 and idx in (2, 7)):
+            tilt = rng.uniform(-0.08, 0.08) if dmg >= 50 and idx % 3 == 0 else 0.0
+            dy_p = 0.04 if (dmg >= 50 and idx % 3 == 0) else 0.0
+            mb.box(half_w * 2, 0.04, 0.40, x=0, y=DECK_Y + 0.10 + dy_p, z=pz,
+                   mat="charred_wood" if (dmg >= 75 and idx % 3 == 1) else (plank_b if idx % 2 == 0 else plank_a),
+                   rot=(0, 0, tilt), bevel=0.012)
         pz += 0.44
         idx += 1
 
-    # Broken/gapped deck railing balusters
+    # Ornate oval deck railing (built in individual segments so broken sections have genuine gaps & crooked rails!)
+    missing_posts = {3, 4} if dmg == 25 else ({2, 3, 4, 14, 15, 22} if dmg == 50 else {1, 2, 3, 4, 5, 10, 11, 14, 15, 16, 21, 22, 23})
     for i in range(28):
-        if dmg >= 25 and i in (3, 4, 15):
+        if i in missing_posts:
             continue
-        if dmg >= 50 and i in (2, 5, 11, 12, 16, 22, 23):
+        a0 = 2.0 * math.pi * i / 28
+        a1 = 2.0 * math.pi * ((i + 1) % 28) / 28
+        rx, rz = math.cos(a0) * 1.85, math.sin(a0) * 2.65
+        lean = rng.uniform(-0.22, 0.22) if (dmg >= 50 and ((i + 1) % 28 in missing_posts or (i - 1) % 28 in missing_posts)) else 0.0
+        mb.cyl(0.04, 0.055, 0.64, segs=8, x=rx, y=DECK_Y + 0.36, z=rz, mat=beam_mat, rot=(lean, 0, -lean))
+        if i % 7 == 0 and (dmg < 75 or i % 14 == 0):
+            mb.sphere(0.075, 10, 8, x=rx, y=DECK_Y + 0.72, z=rz, mat=brass_m)
+        if (i + 1) % 28 not in missing_posts:
+            nx, nz = math.cos(a1) * 1.85, math.sin(a1) * 2.65
+            mb.strut((rx, DECK_Y + 0.64, rz), (nx, DECK_Y + 0.64, nz), 0.045, 0.045, segs=6, mat=beam_mat)
+            mb.strut((rx, DECK_Y + 0.34, rz), (nx, DECK_Y + 0.34, nz), 0.030, 0.030, segs=6, mat=plank_b)
+
+    # Hanging wrought-iron deck lanterns (4 corners — progressively crooked/shattered)
+    for li, (lx, lz) in enumerate(((-1.32, 2.18), (1.32, 2.18), (-1.32, -2.18), (1.32, -2.18))):
+        if dmg == 75 and li in (1, 2):
+            mb.cyl(0.025, 0.025, 0.16, segs=6, x=lx, y=DECK_Y + 0.56, z=lz, mat="iron")
             continue
-        if dmg >= 75 and i % 3 == 1:
-            continue
-        a = 2.0 * math.pi * i / 28
-        rx, rz = math.cos(a) * 1.85, math.sin(a) * 2.65
-        lean = 0.25 if (dmg >= 50 and i % 4 == 0) else 0.0
-        mb.cyl(0.04, 0.055, 0.62, segs=8, x=rx, y=DECK_Y + 0.35, z=rz, mat=beam_mat, rot=(lean, 0, -lean))
+        crook = (0.28, 0.0, 0.22) if (dmg >= 25 and li == 1) or (dmg >= 50 and li == 2) else (0, 0, 0)
+        l_mat = "scorch_dark" if (dmg >= 50 and li in (1, 2)) or (dmg == 75 and li == 0) else "lantern"
+        mb.cyl(0.025, 0.025, 0.24, segs=6, x=lx, y=DECK_Y + 0.54, z=lz, mat="iron")
+        mb.box(0.22, 0.28, 0.22, x=lx, y=DECK_Y + 0.28, z=lz, mat=l_mat, rot=crook, bevel=0.02)
+        mb.cone(0.22, 0.18, segs=4, x=lx, y=DECK_Y + 0.48, z=lz, mat=hull_m, rot=(crook[0], math.pi / 4, crook[2]))
+        mb.box(0.24, 0.04, 0.24, x=lx, y=DECK_Y + 0.13, z=lz, mat=brass_m, rot=crook, bevel=0.008)
+
+    # Planters with sculpted flowers & leaves (progressively tilted/wilted/charred)
+    def planter(px, py, pz, ry=0.0, w=0.72, broken=False):
+        tilt_z = 0.22 if broken else (0.06 if dmg >= 50 else 0.0)
+        ca, sa = math.cos(ry), math.sin(ry)
+        mb.box(w, 0.26, 0.34, x=px, y=py, z=pz, mat="terra_dark", rot=(0, ry, tilt_z), bevel=0.025)
+        mb.box(w + 0.06, 0.05, 0.38, x=px, y=py + 0.13, z=pz, mat="terra", rot=(0, ry, tilt_z), bevel=0.01)
+        if dmg < 75:
+            for fi in range(4):
+                if broken and fi == 2:
+                    continue
+                ox = -w * 0.34 + fi * (w * 0.23)
+                oz = 0.05 if fi % 2 else -0.04
+                wx = px + ox * ca + oz * sa
+                wz = pz - ox * sa + oz * ca
+                lmat = "charred_wood" if (dmg >= 50 and fi % 2 == 0) else ("leaf" if fi % 2 else "leaf_dark")
+                mb.ico(0.15, 1, x=wx, y=py + 0.20, z=wz, mat=lmat, scale=(1, 0.78, 1))
+            if dmg == 25 or not broken:
+                for fi, fm in enumerate(("flower_pink", "flower_gold", "crimson")):
+                    if dmg >= 50 and fi == 1:
+                        continue
+                    ox = -w * 0.26 + fi * (w * 0.26)
+                    wx = px + ox * ca + 0.08 * sa
+                    wz = pz - ox * sa + 0.08 * ca
+                    mb.ico(0.07, 1, x=wx, y=py + 0.33, z=wz, mat=fm)
+
+    planter(-0.54, DECK_Y + 0.24, 2.32, 0.15, broken=(dmg >= 50))
     if dmg < 75:
-        mb.torus(1.0, 0.044, 36, 8, x=0, y=DECK_Y + 0.62, z=0, mat=beam_mat, scale=(1.85, 1, 2.65))
+        planter(0.54, DECK_Y + 0.24, 2.32, -0.15, broken=(dmg >= 25))
+    planter(-1.35, DECK_Y + 0.24, -1.70, -0.60, broken=(dmg >= 50))
 
-    # Rear steam boiler (tilted & scorched)
-    mb.cyl(0.42, 0.44, 1.05, segs=16, x=-0.15, y=DECK_Y + 0.64, z=-2.15, mat="rust_dark" if dmg >= 50 else "copper",
-           rot=(0.14 if dmg >= 50 else 0, 0, math.pi / 2 + (0.12 if dmg >= 75 else 0)), bevel=0.04)
+    # Rear-deck clockwork steam boiler, copper pipes, crates & banded barrels (battered/toppled)
+    b_tilt = 0.04 if dmg == 25 else (0.14 if dmg == 50 else 0.26)
+    mb.cyl(0.42, 0.44, 1.05, segs=16, x=-0.15, y=DECK_Y + 0.68 - b_tilt * 0.3, z=-2.15,
+           mat="copper" if dmg < 75 else "rust_dark", rot=(b_tilt, 0, math.pi / 2), bevel=0.04)
+    for bx in (-0.48, -0.15, 0.18):
+        mb.torus(0.44, 0.035, 18, 8, x=bx, y=DECK_Y + 0.68 - b_tilt * 0.3, z=-2.15, mat=brass_m, rot=(b_tilt, 0, math.pi / 2))
+    mb.cyl(0.14, 0.14, 0.18, segs=12, x=-0.15, y=DECK_Y + 1.15 - b_tilt * 0.3, z=-2.15, mat=brass_m)
+    mb.cyl(0.10, 0.10, 0.06, segs=12, x=-0.15, y=DECK_Y + 0.72, z=-2.58, mat="scorch_dark" if dmg >= 50 else "clock_face", rot=(math.pi / 2, 0, 0))
+    mb.box(0.62, 0.60, 0.62, x=-1.08, y=DECK_Y + 0.41, z=-1.95, mat=plank_b, rot=(0.12 if dmg >= 50 else 0, 0.28, 0.15 if dmg >= 75 else 0), bevel=0.03)
+    if dmg < 75:
+        mb.box(0.46, 0.46, 0.46, x=-1.02 + (0.25 if dmg >= 50 else 0), y=DECK_Y + (0.34 if dmg >= 50 else 0.94), z=-1.98, mat=plank_a, rot=(0.3 if dmg >= 50 else 0, -0.16, 0.25 if dmg >= 50 else 0), bevel=0.025)
+    # Banded barrel (knocked on its side at 50%+)
+    mb.cyl(0.28, 0.32, 0.70, segs=12, x=0.68, y=DECK_Y + (0.36 if dmg >= 50 else 0.46), z=-2.18, mat=beam_mat,
+           rot=(math.pi / 2 if dmg >= 50 else 0, 0.4 if dmg >= 50 else 0, 0), bevel=0.02)
+    if dmg < 50:
+        mb.torus(0.32, 0.025, 16, 6, x=0.68, y=DECK_Y + 0.65, z=-2.18, mat=brass_m)
+        mb.torus(0.32, 0.025, 16, 6, x=0.68, y=DECK_Y + 0.28, z=-2.18, mat=brass_m)
 
-    # ----- FRONT-LEFT HALF-TIMBERED COTTAGE (PROGRESSIVE DAMAGE) -----
+    # Helper: full recessed cottage window with teal shutters, brass hinges, mullions & progressive battle damage!
+    win_counter = [0]
+    def window_unit(wx, wy, wz, ry, w, h, with_planter=False):
+        wi = win_counter[0]
+        win_counter[0] += 1
+        ca, sa = math.cos(ry), math.sin(ry)
+        def loc(lx, ly, lz):
+            return (wx + lx * ca + lz * sa, wy + ly, wz - lx * sa + lz * ca)
+        is_shattered = (dmg == 25 and wi % 4 == 1) or (dmg == 50 and wi % 2 == 0) or (dmg == 75)
+        is_fiery = (dmg == 75 and wi % 2 == 0)
+        pane_mat = "ember_glow" if is_fiery else ("scorch_dark" if is_shattered else "window")
+        mb.box(w + 0.18, h + 0.18, 0.10, *loc(0, 0, 0), mat=beam_mat, rot=(0, ry, 0), bevel=0.018)
+        mb.box(w, h, 0.04, *loc(0, 0, 0.045), mat=pane_mat, rot=(0, ry, 0), bevel=0.0)
+        # Mullions (cracked/crooked when shattered)
+        if not (dmg == 75 and wi % 3 == 0):
+            mb.box(0.055, h, 0.05, *loc(0, 0, 0.065), mat=beam_dark, rot=(0, ry, 0.12 if is_shattered else 0), bevel=0.006)
+        mb.box(w, 0.055, 0.05, *loc(0, 0, 0.065), mat=beam_dark, rot=(0, ry, -0.08 if is_shattered else 0), bevel=0.006)
+        mb.box(w + 0.28, 0.09, 0.18, *loc(0, -h / 2 - 0.10, 0.05), mat=beam_dark, rot=(0, ry, 0), bevel=0.015)
+        mb.box(w + 0.26, 0.08, 0.14, *loc(0, h / 2 + 0.10, 0.03), mat=beam_dark, rot=(0, ry, 0), bevel=0.012)
+        # Teal shutters + brass hinges (hanging crooked or torn off progressively!)
+        for s in (-1, 1):
+            if dmg == 50 and is_shattered and s == 1:
+                continue
+            if dmg == 75 and ((wi + (1 if s > 0 else 0)) % 3 == 0):
+                continue
+            sh_tilt = (s * 0.24) if (dmg >= 25 and is_shattered) or (dmg >= 50 and s == -1) else 0.0
+            sh_dy = -0.06 if sh_tilt != 0 else 0.0
+            mb.box(0.22, h + 0.08, 0.055, *loc(s * (w / 2 + 0.21), sh_dy, 0.02), mat=teal_m, rot=(0, ry, sh_tilt), bevel=0.012)
+            mb.box(0.24, 0.04, 0.065, *loc(s * (w / 2 + 0.21), h * 0.25 + sh_dy, 0.025), mat=brass_m, rot=(0, ry, sh_tilt), bevel=0.005)
+            mb.box(0.24, 0.04, 0.065, *loc(s * (w / 2 + 0.21), -h * 0.25 + sh_dy, 0.025), mat=brass_m, rot=(0, ry, sh_tilt), bevel=0.005)
+        if with_planter and not (dmg == 75 and wi % 2 == 1):
+            planter(*loc(0, -h / 2 - 0.30, 0.16), ry=ry, w=w + 0.22, broken=is_shattered)
+
+    # Helper: detailed Gothic clock bezel with all 12 hour ticks (progressively battered!)
+    def clock_bezel(cx_c, cy_c, cz_c, ry, r):
+        ca, sa = math.cos(ry), math.sin(ry)
+        def loc(lx, ly, lz):
+            return (cx_c + lx * ca + lz * sa, cy_c + ly, cz_c - lx * sa + lz * ca)
+        mb.torus(r, r * 0.15, 28, 10, *loc(0, 0, 0), mat=brass_m, rot=(math.pi / 2, ry, 0))
+        mb.torus(r * 1.12, r * 0.06, 28, 8, *loc(0, 0, -0.02), mat=beam_dark, rot=(math.pi / 2, ry, 0))
+        face_m = "scorch_dark" if dmg >= 50 else "clock_face"
+        mb.cyl(r, r, 0.04, 24, *loc(0, 0, 0.005), mat=face_m, rot=(math.pi / 2, ry, 0))
+        for hi in range(12):
+            if dmg >= 50 and hi in (2, 3, 8):
+                continue
+            ang = hi / 12.0 * math.pi * 2.0
+            tx_h, ty_h = math.sin(ang) * r * 0.80, math.cos(ang) * r * 0.80
+            mb.box(0.036, 0.11 if hi % 3 == 0 else 0.065, 0.03, *loc(tx_h, ty_h, 0.03),
+                   mat="brass" if dmg >= 50 else "timber_dark", rot=(0, ry, -ang), bevel=0.005)
+        if dmg < 50:
+            mb.sphere(0.065, 10, 8, *loc(0, 0, 0.07), mat="gold")
+            # Fine crack across glass at 25%
+            mb.box(r * 1.4, 0.024, 0.02, *loc(0.04, -0.05, 0.04), mat="scorch_dark", rot=(0, ry, 0.65))
+        else:
+            # Shattered clock dial with jagged spoke & exposed interior gear
+            gx, gy, gz_g = loc(-0.08, -0.06, 0.04)
+            mb.gear(r * 0.45, 0.06, teeth=8, tooth_depth=0.06, mat="rust", hub_mat="brass", x=gx, y=gy, z=gz_g, rot=(math.pi / 2, ry, 0))
+
+    # ----- FRONT-LEFT HALF-TIMBERED COTTAGE -----
     cx, cy, cz = -0.42, DECK_Y + 0.10, 0.50
     cotW, cotD, cotH, roofH = 1.96, 2.40, 2.56, 1.24
     mb.box(cotW + 0.14, 0.42, cotD + 0.14, x=cx, y=cy + 0.21, z=cz, mat="stone_plinth", bevel=0.035)
-    # Main cottage body (shortened/breached at 75%)
-    body_h = cotH * (0.78 if dmg >= 75 else 1.0)
+    body_h = cotH * (0.86 if dmg == 75 else 1.0)
     mb.box(cotW, body_h, cotD, x=cx, y=cy + body_h / 2, z=cz, mat=wall_mat, bevel=0.03)
 
-    # Scorch marks, structural cracks, and gaping wall breaches!
-    mb.box(0.55, 0.95, 0.14, x=cx + 0.38, y=cy + 1.35, z=cz + cotD / 2 + 0.02, mat="scorch_dark", rot=(0, 0, 0.22), bevel=0.02)
-    mb.box(0.16, 1.35, 0.14, x=cx - 0.55, y=cy + 1.15, z=cz - cotD / 2 - 0.02, mat="scorch_dark", rot=(0, 0, -0.35), bevel=0.015)
-    if dmg >= 50:
-        # Gaping dark breach holes with jagged broken timber ribs & glowing embers
-        mb.box(0.92, 1.18, 0.24, x=cx - 0.25, y=cy + 1.55, z=cz + cotD / 2 + 0.01, mat="scorch_dark", rot=(0, 0, -0.14), bevel=0.03)
-        mb.box(0.24, 1.10, 0.95, x=cx - cotW / 2 - 0.01, y=cy + 1.48, z=cz + 0.15, mat="scorch_dark", rot=(0.15, 0, 0), bevel=0.03)
-        mb.box(0.88, 1.12, 0.24, x=cx + 0.15, y=cy + 1.52, z=cz - cotD / 2 - 0.01, mat="scorch_dark", rot=(0, 0, 0.18), bevel=0.03)
-        # Snapped jagged beams protruding from breaches
-        mb.strut((cx - 0.55, cy + 1.25, cz + cotD / 2), (cx - 0.05, cy + 1.88, cz + cotD / 2 + 0.36), 0.07, 0.04, segs=6, mat="charred_wood")
-        mb.strut((cx + 0.45, cy + 1.75, cz - cotD / 2), (cx - 0.08, cy + 1.25, cz - cotD / 2 - 0.35), 0.07, 0.04, segs=6, mat="charred_wood")
-        if dmg >= 75:
-            # Molten interior fire glow inside ruined walls
-            mb.ico(0.42, 1, x=cx - 0.22, y=cy + 1.38, z=cz + cotD / 2 - 0.02, mat="ember_glow", scale=(1.2, 0.9, 0.5))
-            mb.ico(0.46, 1, x=cx + 0.15, y=cy + 1.35, z=cz - cotD / 2 + 0.02, mat="ember_glow", scale=(1.2, 0.9, 0.5))
-            mb.ico(0.45, 1, x=cx - cotW / 2 + 0.04, y=cy + 1.35, z=cz + 0.15, mat="ember_glow", scale=(0.5, 0.9, 1.2))
-            mb.ico(0.65, 1, x=cx, y=cy + body_h + 0.08, z=cz, mat="ember_glow", scale=(1.1, 0.5, 1.3))
-
-    # Half-timber framing (cracked/charred)
+    # Full half-timbering beams + diagonal cross-braces on ALL 4 cottage faces!
     for fz in (cotD / 2 + 0.025, -cotD / 2 - 0.025):
         for fx in (-cotW / 2 + 0.07, cotW / 2 - 0.07):
             mb.box(0.15, body_h, 0.07, x=cx + fx, y=cy + body_h / 2, z=cz + fz, mat=beam_mat, bevel=0.014)
-        for fy in (0.42, 1.32):
+        for fy in (0.42, 1.32, body_h - 0.08):
             mb.box(cotW + 0.04, 0.14, 0.07, x=cx, y=cy + fy, z=cz + fz, mat=beam_mat, bevel=0.014)
+        mb.box(0.11, 1.05, 0.055, x=cx - cotW / 2 + 0.42, y=cy + 0.85, z=cz + fz, mat=beam_mat, rot=(0, 0, 0.60), bevel=0.01)
+        mb.box(0.11, 1.05, 0.055, x=cx + cotW / 2 - 0.42, y=cy + 0.85, z=cz + fz, mat=beam_mat, rot=(0, 0, -0.60), bevel=0.01)
+        if dmg < 75:
+            mb.box(0.11, 1.02, 0.055, x=cx - cotW / 2 + 0.40, y=cy + 1.92, z=cz + fz, mat=beam_mat, rot=(0, 0, -0.58), bevel=0.01)
+            mb.box(0.11, 1.02, 0.055, x=cx + cotW / 2 - 0.40, y=cy + 1.92, z=cz + fz, mat=beam_mat, rot=(0, 0, 0.58), bevel=0.01)
+    for sx in (-cotW / 2 - 0.025, cotW / 2 + 0.025):
+        for sz in (-cotD / 2 + 0.07, 0, cotD / 2 - 0.07):
+            mb.box(0.07, body_h, 0.15, x=cx + sx, y=cy + body_h / 2, z=cz + sz, mat=beam_mat, bevel=0.014)
+        for fy in (0.42, 1.32, body_h - 0.08):
+            mb.box(0.07, 0.14, cotD + 0.04, x=cx + sx, y=cy + fy, z=cz, mat=beam_mat, bevel=0.014)
 
-    # Cottage roof (25%: missing tile gaps; 50%: half-collapsed exposing rafters; 75%: blown away to jagged charred rafters!)
+    # Sculpted masonry cracks & organic cannonball breaches on cottage walls!
+    if dmg == 25:
+        wall_crack(cx + 0.20, cy + 1.15, cz + cotD / 2 + 0.01, 0.0, scale=1.1, branches=4)
+        wall_crack(cx - cotW / 2 - 0.01, cy + 1.25, cz + 0.10, -math.pi / 2, scale=1.2, branches=4)
+        cannon_breach(cx + cotW / 2 + 0.01, cy + 1.15, cz + 0.15, math.pi / 2, rad=0.28, fiery=False)
+    elif dmg == 50:
+        cannon_breach(cx + 0.18, cy + 1.18, cz + cotD / 2 + 0.01, 0.0, rad=0.40, fiery=False)
+        cannon_breach(cx + cotW / 2 + 0.01, cy + 1.22, cz + 0.15, math.pi / 2, rad=0.44, fiery=True)
+        cannon_breach(cx - cotW / 2 - 0.01, cy + 1.25, cz + 0.10, -math.pi / 2, rad=0.38, fiery=False)
+        wall_crack(cx - 0.35, cy + 1.85, cz - cotD / 2 - 0.01, math.pi, scale=1.3, branches=4)
+    else:
+        cannon_breach(cx + 0.10, cy + 1.15, cz + cotD / 2 + 0.01, 0.0, rad=0.52, fiery=True)
+        cannon_breach(cx + cotW / 2 + 0.01, cy + 1.18, cz + 0.18, math.pi / 2, rad=0.54, fiery=True)
+        cannon_breach(cx - cotW / 2 - 0.01, cy + 1.20, cz + 0.05, -math.pi / 2, rad=0.50, fiery=True)
+        cannon_breach(cx - 0.15, cy + 1.22, cz - cotD / 2 - 0.01, math.pi, rad=0.48, fiery=True)
+
+    # Steep terracotta roof with overlapping shingle courses, slipped tiles & exposed trusses!
     slope_ang = math.atan2(roofH, (cotW + 0.56) / 2.0)
     if dmg == 25:
-        mb.prism_roof(cotW + 0.56, roofH, cotD + 0.54, x=cx, y=cy + cotH, z=cz, mat="terra_dark")
+        mb.prism_roof(cotW + 0.56, roofH, cotD + 0.54, x=cx, y=cy + cotH, z=cz, mat="terra")
         for s in (-1, 1):
             for si in range(6):
-                if s == 1 and si in (2, 3):
-                    mb.box(0.32, 0.08, 0.95, x=cx + s * ((cotW + 0.56) / 2.0) * (1.0 - si / 6.0), y=cy + cotH + roofH * (si / 6.0) + 0.04, z=cz + 0.2,
-                           mat="scorch_dark", rot=(0, 0, -s * slope_ang), bevel=0.01)
-                    continue
                 t = si / 6.0
-                mb.box(0.34, 0.06, cotD + 0.48, x=cx + s * ((cotW + 0.56) / 2.0) * (1.0 - t), y=cy + cotH + roofH * t + 0.04, z=cz,
-                       mat="terra_dark" if si % 2 else "terra", rot=(0, 0, -s * slope_ang), bevel=0.015)
-        mb.box(0.18, 0.14, cotD + 0.62, x=cx, y=cy + cotH + roofH + 0.04, z=cz, mat=beam_mat, bevel=0.02)
+                sx2 = s * ((cotW + 0.56) / 2.0) * (1.0 - t)
+                sy2 = cotH + roofH * t + 0.04
+                if s == 1 and si in (2, 3):
+                    # Split shingle course around an impact hole with exposed dark rafters & slipped tiles!
+                    mb.box(0.34, 0.06, 0.85, x=cx + sx2, y=cy + sy2, z=cz - 0.98, mat="terra_dark", rot=(0, 0, -s * slope_ang), bevel=0.015)
+                    mb.box(0.34, 0.06, 0.80, x=cx + sx2, y=cy + sy2, z=cz + 1.00, mat="terra_light", rot=(0, 0, -s * slope_ang), bevel=0.015)
+                    mb.box(0.30, 0.06, 0.42, x=cx + sx2 + 0.05, y=cy + sy2 + 0.05, z=cz + 0.48, mat="terra_dark", rot=(0.18, 0.25, -s * slope_ang + 0.12), bevel=0.015)
+                    mb.ico(0.32, 1, x=cx + sx2 - 0.04, y=cy + sy2 - 0.04, z=cz + 0.05, mat="scorch_dark", scale=(0.9, 0.45, 1.3))
+                    mb.strut((cx + sx2 - 0.22, cy + sy2 - 0.02, cz - 0.42), (cx + sx2 + 0.24, cy + sy2 - 0.02, cz - 0.15), 0.045, 0.035, segs=6, mat="charred_wood")
+                    mb.strut((cx + sx2 - 0.22, cy + sy2 - 0.02, cz + 0.36), (cx + sx2 + 0.22, cy + sy2 - 0.02, cz + 0.18), 0.045, 0.035, segs=6, mat="timber_dark")
+                else:
+                    mb.box(0.34, 0.06, cotD + 0.48, x=cx + sx2, y=cy + sy2, z=cz,
+                           mat="terra_dark" if si % 2 else "terra_light", rot=(0, 0, -s * slope_ang), bevel=0.015)
+        mb.box(0.18, 0.14, cotD + 0.62, x=cx, y=cy + cotH + roofH + 0.04, z=cz, mat=beam_dark, bevel=0.02)
+        for fz in (cotD / 2 + 0.30, -cotD / 2 - 0.30):
+            mb.cyl(0.03, 0.045, 0.38, segs=8, x=cx, y=cy + cotH + roofH + 0.24, z=cz + fz, mat="gold")
+            mb.sphere(0.10, 10, 8, x=cx, y=cy + cotH + roofH + 0.18, z=cz + fz, mat="gold")
     elif dmg == 50:
-        # Rear half of roof still standing; front half collapsed exposing broken rafters
-        mb.prism_roof(cotW + 0.50, roofH * 0.92, cotD * 0.54, x=cx, y=cy + cotH, z=cz - cotD * 0.26, mat="terra_dark")
-        for rz_off in (0.15, 0.65, 1.10):
-            mb.strut((cx - 1.05, cy + cotH, cz + rz_off), (cx - 0.10, cy + cotH + roofH * 0.72, cz + rz_off), 0.08, 0.06, segs=6, mat="charred_wood")
-            mb.strut((cx + 1.05, cy + cotH, cz + rz_off), (cx + 0.25, cy + cotH + roofH * 0.52, cz + rz_off), 0.08, 0.06, segs=6, mat="charred_wood")
+        # Rear 58% of roof intact with layered shingle courses; front 42% blown open exposing timber roof trusses & slipped tiles!
+        mb.prism_roof(cotW + 0.56, roofH, cotD * 0.58, x=cx, y=cy + cotH, z=cz - cotD * 0.24, mat="terra_dark")
+        for s in (-1, 1):
+            for si in range(6):
+                t = si / 6.0
+                sx2 = s * ((cotW + 0.56) / 2.0) * (1.0 - t)
+                sy2 = cotH + roofH * t + 0.04
+                mb.box(0.34, 0.06, cotD * 0.56, x=cx + sx2, y=cy + sy2, z=cz - cotD * 0.24,
+                       mat="terra_dark" if si % 2 else "terra", rot=(0, 0, -s * slope_ang), bevel=0.015)
+        # Exposed charred ridge purlin + broken roof rafters + clinging loose shingles on front half
+        mb.box(0.18, 0.14, cotD * 0.72, x=cx, y=cy + cotH + roofH + 0.04, z=cz - 0.32, mat="charred_wood", bevel=0.02)
+        mb.box(cotW * 0.92, 0.12, cotD * 0.44, x=cx, y=cy + cotH + 0.02, z=cz + cotD * 0.26, mat="scorch_dark", bevel=0.02)
+        for rz_off in (0.18, 0.62, 1.05):
+            mb.strut((cx - 1.15, cy + cotH, cz + rz_off), (cx - 0.04, cy + cotH + roofH * (0.95 if rz_off < 0.7 else 0.72), cz + rz_off), 0.065, 0.045, segs=6, mat="charred_wood")
+            mb.strut((cx + 1.15, cy + cotH, cz + rz_off), (cx + 0.12, cy + cotH + roofH * (0.85 if rz_off < 0.7 else 0.55), cz + rz_off), 0.065, 0.045, segs=6, mat="timber_dark")
+        # Slipped crooked terracotta shingles clinging near front eave
+        for k_s in range(4):
+            mb.box(0.42, 0.06, 0.54, x=cx + (0.85 if k_s % 2 else -0.85), y=cy + cotH + 0.22 + k_s * 0.05, z=cz + 0.25 + k_s * 0.26,
+                   mat="terra_dark", rot=(rng.uniform(-0.2, 0.2), rng.uniform(-0.25, 0.25), (-slope_ang if k_s % 2 else slope_ang) + 0.15), bevel=0.012)
+        mb.cyl(0.03, 0.045, 0.38, segs=8, x=cx, y=cy + cotH + roofH + 0.24, z=cz - cotD / 2 - 0.30, mat=brass_m)
     else:
-        # 75%: roof blown open — jagged charred skeletal rafters sticking into the sky
-        for rz_off in (-0.95, -0.35, 0.28, 0.92):
-            mb.strut((cx - 1.02, cy + body_h - 0.05, cz + rz_off), (cx - 0.25, cy + body_h + 0.85, cz + rz_off + 0.08), 0.085, 0.05, segs=6, mat="charred_wood")
-            mb.strut((cx + 1.02, cy + body_h - 0.05, cz + rz_off), (cx + 0.35, cy + body_h + 0.65, cz + rz_off - 0.06), 0.085, 0.05, segs=6, mat="charred_wood")
+        # 75%: dramatic blown-open skeletal roof framing, jagged broken trusses, clinging scorched eaves, glowing interior blaze!
+        mb.box(cotW * 0.92, 0.16, cotD * 0.92, x=cx, y=cy + body_h - 0.02, z=cz, mat="scorch_dark", bevel=0.02)
+        for fi_e in range(5):
+            mb.ico(rng.uniform(0.32, 0.52), 1, x=cx + rng.uniform(-0.55, 0.55), y=cy + body_h + 0.14, z=cz + rng.uniform(-0.75, 0.75),
+                   mat="ember_glow", scale=(1.2, 0.55, 1.1))
+        for rz_off in (-1.05, -0.52, 0.02, 0.56, 1.06):
+            lh = rng.uniform(0.65, 1.15)
+            rh = rng.uniform(0.55, 1.05)
+            mb.strut((cx - 1.12, cy + body_h - 0.02, cz + rz_off), (cx - rng.uniform(0.05, 0.35), cy + body_h + lh, cz + rz_off + rng.uniform(-0.08, 0.08)), 0.075, 0.045, segs=6, mat="charred_wood")
+            mb.strut((cx + 1.12, cy + body_h - 0.02, cz + rz_off), (cx + rng.uniform(0.05, 0.42), cy + body_h + rh, cz + rz_off + rng.uniform(-0.08, 0.08)), 0.075, 0.045, segs=6, mat="charred_wood")
+        # Clinging shattered terracotta eave strips along lower edges
+        for s in (-1, 1):
+            for zi_s in (-0.75, 0.45):
+                mb.box(0.45, 0.06, 0.72, x=cx + s * 0.98, y=cy + body_h + 0.12, z=cz + zi_s,
+                       mat="terra_dark", rot=(rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), -s * slope_ang), bevel=0.015)
 
-    # Windows (darkened/cracked at 50%, burning amber glow at 75%)
-    for wx, wy, wz, ry in ((cx - 0.62, cy + 1.72, cz + cotD / 2 + 0.04, 0), (cx + 0.62, cy + 1.72, cz + cotD / 2 + 0.04, 0),
-                           (cx - 0.55, cy + 1.68, cz - cotD / 2 - 0.04, math.pi)):
-        mb.box(0.62, 0.76, 0.10, x=wx, y=wy, z=wz, mat=beam_mat, rot=(0, ry, 0.08 if dmg >= 50 else 0), bevel=0.015)
-        mb.box(0.46, 0.60, 0.05, x=wx, y=wy, z=wz + (0.04 if ry == 0 else -0.04), mat=win_mat, rot=(0, ry, 0))
+    # Gothic rose windows (intact at 25%, cracked/half-shattered at 50%, charred open timber wheel at 75%!)
+    for gz, gry in ((cotD / 2 + 0.30, 0.0), (-cotD / 2 - 0.30, math.pi)):
+        if dmg == 75 and gz > 0:
+            continue
+        r_rad = 0.44 if gz > 0 else 0.38
+        ry_rose = cy + (cotH if dmg < 75 else body_h) + 0.48
+        mb.torus(r_rad, 0.075, 24, 10, x=cx, y=ry_rose, z=cz + gz, mat=beam_dark, rot=(math.pi / 2, gry, 0))
+        mb.torus(r_rad * 0.96, 0.03, 24, 8, x=cx, y=ry_rose, z=cz + gz + (0.03 if gz > 0 else -0.03), mat=brass_m, rot=(math.pi / 2, gry, 0))
+        mb.cyl(r_rad, r_rad, 0.04, segs=22, x=cx, y=ry_rose, z=cz + gz, mat="ember_glow" if dmg == 75 else ("scorch_dark" if dmg == 50 else "window"), rot=(math.pi / 2, gry, 0))
+        for ri in range(4):
+            if dmg >= 50 and ri == 2:
+                continue
+            mb.box(0.045, r_rad * 1.92, 0.05, x=cx, y=ry_rose, z=cz + gz + (0.03 if gz > 0 else -0.03),
+                   mat=beam_dark, rot=(0, gry, ri * math.pi / 4), bevel=0.005)
+        mb.sphere(0.085, 10, 8, x=cx, y=ry_rose, z=cz + gz + (0.06 if gz > 0 else -0.06), mat=brass_m)
 
-    # Chimney (bent at 50%, broken stub at 75%)
+    # Arched cottage doors (front + rear — cracked/ajar at 50%, hanging off hinge at 75%!)
+    for dx, dz, ry in ((0, cotD / 2 + 0.04, 0.0), (0.45, -cotD / 2 - 0.04, math.pi)):
+        sgn = 1 if ry == 0 else -1
+        mb.box(0.76, 1.36, 0.10, x=cx + dx, y=cy + 0.68, z=cz + dz, mat=beam_mat, rot=(0, ry, 0), bevel=0.02)
+        d_ajar = 0.0 if dmg == 25 else (0.18 if dmg == 50 else 0.34)
+        mb.box(0.58, 1.22, 0.10, x=cx + dx + d_ajar * 0.25, y=cy + 0.61, z=cz + dz + sgn * (0.02 + d_ajar * 0.18),
+               mat="charred_wood" if dmg == 75 else teal_m, rot=(0, ry + d_ajar, 0.08 if dmg == 75 else 0), bevel=0.015)
+        mb.cyl(0.28, 0.28, 0.06, segs=16, x=cx + dx + d_ajar * 0.25, y=cy + 1.18, z=cz + dz + sgn * (0.04 + d_ajar * 0.18), mat=teal_m, rot=(math.pi / 2, ry + d_ajar, 0))
+        mb.cyl(0.16, 0.16, 0.08, segs=14, x=cx + dx + d_ajar * 0.25, y=cy + 1.18, z=cz + dz + sgn * (0.055 + d_ajar * 0.18), mat="scorch_dark" if dmg >= 50 else "window", rot=(math.pi / 2, ry + d_ajar, 0))
+        mb.sphere(0.055, 8, 6, x=cx + dx + sgn * 0.19, y=cy + 0.62, z=cz + dz + sgn * 0.09, mat=brass_m)
+        mb.box(0.88, 0.14, 0.36, x=cx + dx, y=cy + 0.05, z=cz + dz + sgn * 0.20, mat="stone_plinth", rot=(0, ry, 0), bevel=0.02)
+
+    # All 6 cottage windows (with shutters, mullions, flower boxes & battle wear!)
+    window_unit(cx - 0.62, cy + 1.78, cz + cotD / 2 + 0.03, 0, 0.50, 0.66, True)
+    window_unit(cx + 0.62, cy + 1.78, cz + cotD / 2 + 0.03, 0, 0.50, 0.66, True)
+    window_unit(cx - 0.55, cy + 1.70, cz - cotD / 2 - 0.03, math.pi, 0.50, 0.66, True)
+    window_unit(cx - cotW / 2 - 0.03, cy + 1.78, cz + 0.55, -math.pi / 2, 0.50, 0.66, True)
+    window_unit(cx - cotW / 2 - 0.03, cy + 0.78, cz - 0.55, -math.pi / 2, 0.44, 0.56, False)
+    window_unit(cx + cotW / 2 + 0.03, cy + 1.78, cz + 0.85, math.pi / 2, 0.50, 0.66, False)
+
+    # Tall brass-banded chimney (tilted/cracked progressively!)
     chx, chz = cx - 0.63, cz - 0.38
-    ch_h = 1.92 if dmg == 25 else (1.42 if dmg == 50 else 0.85)
-    ch_tilt = 0.06 if dmg == 25 else (0.18 if dmg == 50 else 0.28)
-    mb.cyl(0.22, 0.29, ch_h, segs=10, x=chx, y=cy + body_h + ch_h * 0.45, z=chz, mat="scorch_dark" if dmg >= 50 else "dark_teal", rot=(ch_tilt, 0, ch_tilt), bevel=0.02)
+    ch_h = 1.92 if dmg == 25 else (1.58 if dmg == 50 else 1.05)
+    ch_tilt = 0.05 if dmg == 25 else (0.16 if dmg == 50 else 0.26)
+    mb.cyl(0.22, 0.29, ch_h, segs=10, x=chx, y=cy + body_h + ch_h * 0.48, z=chz, mat=hull_m, rot=(ch_tilt, 0, ch_tilt), bevel=0.02)
+    for by_c in (0.45, 1.05):
+        if by_c < ch_h:
+            mb.torus(0.28, 0.05, 14, 8, x=chx, y=cy + body_h + by_c, z=chz, mat=brass_m, rot=(ch_tilt, 0, ch_tilt))
+    if dmg < 75:
+        mb.cyl(0.35, 0.25, 0.22, segs=10, x=chx + ch_tilt * 0.8, y=cy + body_h + ch_h + 0.02, z=chz, mat="iron", rot=(ch_tilt, 0, ch_tilt), bevel=0.02)
 
-    # ----- CLOCK TOWER (Right-Rear — PROGRESSIVE COLLAPSE) -----
+    # ----- CLOCK TOWER (Right-Rear — FULL CORBELS, BRACES, WINDOWS & CLOCKS!) -----
     tx, ty, tz = 0.92, DECK_Y + 0.10, -0.85
     towW = 1.32
-    towH = 4.18 if dmg < 75 else 3.25
+    towH = 4.18 if dmg < 75 else 3.72
     mb.box(towW + 0.24, 0.44, towW + 0.24, x=tx, y=ty + 0.22, z=tz, mat="stone_plinth", bevel=0.04)
     mb.box(towW, towH, towW, x=tx, y=ty + towH / 2, z=tz, mat=wall_mat, bevel=0.03)
-    # Tower scorch & masonry breaches
-    mb.box(0.55, 1.15, 0.18, x=tx - 0.15, y=ty + 1.85, z=tz - towW / 2 - 0.02, mat="scorch_dark", rot=(0, 0, 0.25), bevel=0.02)
-    if dmg >= 50:
-        mb.box(0.75, 1.25, 0.22, x=tx + 0.12, y=ty + 2.45, z=tz + towW / 2 + 0.02, mat="scorch_dark", rot=(0, 0, -0.20), bevel=0.025)
-    if dmg >= 75:
-        mb.ico(0.42, 1, x=tx, y=ty + towH - 0.15, z=tz, mat="ember_glow", scale=(1.0, 0.6, 1.0))
-
-    # Clock tower timber framing
+    # Corbelled belfry crown & corbel brackets
+    mb.box(towW + 0.22, 0.28, towW + 0.22, x=tx, y=ty + towH - 0.04, z=tz, mat=beam_dark, bevel=0.03)
+    for ox in (-0.52, 0.0, 0.52):
+        for s in (-1, 1):
+            if dmg == 75 and ox == 0.0 and s == 1:
+                continue
+            mb.box(0.14, 0.24, 0.22, x=tx + ox, y=ty + towH - 0.24, z=tz + s * (towW / 2 + 0.08), mat=beam_mat, bevel=0.015)
+            mb.box(0.22, 0.24, 0.14, x=tx + s * (towW / 2 + 0.08), y=ty + towH - 0.24, z=tz + ox, mat=beam_mat, bevel=0.015)
+    # Full timber framing + diagonal braces on all 4 clock-tower faces
     for ry in (0, math.pi / 2, math.pi, -math.pi / 2):
         ca, sa = math.cos(ry), math.sin(ry)
         def tloc(lx, ly, lz):
             return (tx + lx * ca + lz * sa, ty + ly, tz - lx * sa + lz * ca)
         for fx in (-towW / 2 + 0.07, towW / 2 - 0.07):
             mb.box(0.14, towH, 0.07, *tloc(fx, towH / 2, towW / 2 + 0.02), mat=beam_mat, rot=(0, ry, 0), bevel=0.012)
-        for fy in (0.50, 1.55, 2.60):
+        for fy in (0.50, 1.55, 2.60, towH - 0.34):
             if fy < towH:
                 mb.box(towW + 0.04, 0.13, 0.07, *tloc(0, fy, towW / 2 + 0.02), mat=beam_mat, rot=(0, ry, 0), bevel=0.012)
+        mb.box(0.11, 1.0, 0.055, *tloc(-towW / 2 + 0.36, 1.02, towW / 2 + 0.02), mat=beam_mat, rot=(0, ry, 0.56), bevel=0.01)
+        mb.box(0.11, 1.0, 0.055, *tloc(towW / 2 - 0.36, 2.08, towW / 2 + 0.02), mat=beam_mat, rot=(0, ry, -0.56), bevel=0.01)
 
-    # Clock face bezels (cracked/darkened at 50%+, blown out at 75%)
+    # Sculpted cracks & cannonball breaches on clock tower walls
+    if dmg == 25:
+        wall_crack(tx + 0.12, ty + 2.45, tz + towW / 2 + 0.01, 0.0, scale=1.0, branches=3)
+        wall_crack(tx + towW / 2 + 0.01, ty + 2.65, tz + 0.05, math.pi / 2, scale=1.1, branches=4)
+    elif dmg == 50:
+        cannon_breach(tx + 0.10, ty + 2.52, tz + towW / 2 + 0.01, 0.0, rad=0.34, fiery=False)
+        cannon_breach(tx + towW / 2 + 0.01, ty + 2.80, tz - 0.08, math.pi / 2, rad=0.36, fiery=False)
+    else:
+        cannon_breach(tx + 0.08, ty + 2.55, tz + towW / 2 + 0.01, 0.0, rad=0.44, fiery=True)
+        cannon_breach(tx + towW / 2 + 0.01, ty + 2.65, tz - 0.05, math.pi / 2, rad=0.44, fiery=True)
+        cannon_breach(tx - 0.05, ty + 2.35, tz - towW / 2 - 0.01, math.pi, rad=0.42, fiery=True)
+
+    # All 3 Clock Faces + all 5 Tower Windows
     if dmg < 75:
+        clock_bezel(tx, ty + 3.35, tz + towW / 2 + 0.06, 0, 0.46)
+        clock_bezel(tx - towW / 2 - 0.06, ty + 3.35, tz, -math.pi / 2, 0.46)
+        clock_bezel(tx, ty + 3.35, tz - towW / 2 - 0.06, math.pi, 0.46)
+    else:
+        # 75%: blown-out clock openings with twisted half-bezel & glowing furnace inside!
         for ry_c in (0, -math.pi / 2, math.pi):
             ca, sa = math.cos(ry_c), math.sin(ry_c)
-            ox, oz = (towW / 2 + 0.06) * sa, (towW / 2 + 0.06) * ca
-            mb.torus(0.46, 0.07, 22, 8, x=tx + ox, y=ty + 3.35, z=tz + oz, mat="rust" if dmg >= 50 else "brass", rot=(math.pi / 2, ry_c, 0))
-            mb.cyl(0.44, 0.44, 0.04, 20, x=tx + ox, y=ty + 3.35, z=tz + oz, mat="scorch_dark" if dmg >= 50 else "clock_face", rot=(math.pi / 2, ry_c, 0))
+            ox, oz = (towW / 2 + 0.05) * sa, (towW / 2 + 0.05) * ca
+            mb.torus(0.45, 0.065, 20, 8, x=tx + ox, y=ty + 3.05, z=tz + oz, mat="rust_dark", rot=(math.pi / 2 + 0.15, ry_c, 0.25))
+            mb.cyl(0.42, 0.42, 0.04, 16, x=tx + ox, y=ty + 3.05, z=tz + oz, mat="ember_glow" if ry_c == 0 else "scorch_dark", rot=(math.pi / 2, ry_c, 0))
 
-    # Spire: 25% = scorched & tilted slightly; 50% = cracked & leaning 14 deg; 75% = sheared off jagged stub!
+    window_unit(tx, ty + 2.05, tz + towW / 2 + 0.03, 0, 0.42, 0.56, True)
+    window_unit(tx - towW / 2 - 0.03, ty + 2.05, tz, -math.pi / 2, 0.42, 0.56, True)
+    window_unit(tx, ty + 2.05, tz - towW / 2 - 0.03, math.pi, 0.42, 0.56, True)
+    window_unit(tx, ty + 0.95, tz - towW / 2 - 0.03, math.pi, 0.46, 0.62, False)
+    window_unit(tx + towW / 2 + 0.03, ty + 1.00, tz, math.pi / 2, 0.42, 0.56, False)
+
+    # Steep octagonal teal-slate spire WITH ALL LAYERED BANDS (progressively tilted / cracked / sheared!)
     spire_y = ty + towH + 0.06
+    spire_h = 2.42
     if dmg == 25:
-        mb.cyl(0.86, 1.24, 0.42, segs=8, x=tx, y=spire_y + 0.21, z=tz, mat="spire_dark", rot=(0.04, math.pi / 8, -0.05))
-        mb.cone(0.96, 2.24, segs=8, x=tx + 0.05, y=spire_y + 1.42, z=tz, mat="spire", rot=(0.05, math.pi / 8, -0.08))
-        mb.sphere(0.14, 10, 8, x=tx + 0.16, y=spire_y + 2.58, z=tz, mat="brass")
+        mb.cyl(0.86, 1.24, 0.42, segs=8, x=tx, y=spire_y + 0.21, z=tz, mat="spire_dark", rot=(0.03, math.pi / 8, -0.04))
+        mb.cone(0.96, spire_h - 0.18, segs=8, x=tx + 0.04, y=spire_y + 0.32 + (spire_h - 0.18) / 2, z=tz, mat="spire", rot=(0.03, math.pi / 8, -0.05))
+        for ri in range(4):
+            rt = ri / 4.0
+            ring_r = 1.04 * (1.0 - (0.20 + rt * spire_h * 0.78) / spire_h) + 0.04
+            mb.cyl(ring_r, ring_r + 0.04, 0.13, segs=8, x=tx + rt * 0.08, y=spire_y + 0.24 + rt * spire_h * 0.76, z=tz,
+                   mat="scorch_dark" if ri == 1 else ("spire_dark" if ri % 2 else "teal"), rot=(0.03, math.pi / 8, -0.05))
+        mb.cyl(0.035, 0.055, 0.72, segs=8, x=tx + 0.12, y=spire_y + spire_h + 0.32, z=tz, mat="gold", rot=(0.04, 0, -0.08))
+        mb.sphere(0.15, 12, 8, x=tx + 0.11, y=spire_y + spire_h + 0.13, z=tz, mat="gold")
+        mb.torus(0.22, 0.03, 18, 6, x=tx + 0.11, y=spire_y + spire_h + 0.13, z=tz, mat="brass")
     elif dmg == 50:
-        mb.cyl(0.86, 1.24, 0.42, segs=8, x=tx, y=spire_y + 0.21, z=tz, mat="scorch_dark", rot=(0.12, math.pi / 8, -0.18))
-        mb.cone(0.90, 1.75, segs=8, x=tx + 0.18, y=spire_y + 1.15, z=tz + 0.08, mat="spire_dark", rot=(0.18, math.pi / 8, -0.24))
+        # Cracked & leaning 14 deg with striped bands, fractured notch & bent gold finial!
+        mb.cyl(0.86, 1.24, 0.42, segs=8, x=tx, y=spire_y + 0.21, z=tz, mat="spire_dark", rot=(0.08, math.pi / 8, -0.14))
+        mb.cone(0.94, spire_h - 0.35, segs=8, x=tx + 0.16, y=spire_y + 1.22, z=tz + 0.06, mat="spire", rot=(0.12, math.pi / 8, -0.22))
+        for ri in range(3):
+            rt = ri / 4.0
+            ring_r = 1.04 * (1.0 - (0.20 + rt * spire_h * 0.78) / spire_h) + 0.04
+            mb.cyl(ring_r, ring_r + 0.04, 0.13, segs=8, x=tx + 0.06 + rt * 0.28, y=spire_y + 0.26 + rt * spire_h * 0.68, z=tz + rt * 0.10,
+                   mat="scorch_dark" if ri == 1 else ("spire_dark" if ri % 2 else "teal"), rot=(0.12, math.pi / 8, -0.22))
+        # Jagged exposed timber ribs peeking through spire fracture
+        mb.strut((tx - 0.45, spire_y + 0.45, tz + 0.45), (tx + 0.25, spire_y + 1.35, tz + 0.25), 0.055, 0.035, segs=6, mat="charred_wood")
+        mb.cyl(0.035, 0.055, 0.62, segs=8, x=tx + 0.42, y=spire_y + spire_h - 0.02, z=tz + 0.16, mat="brass", rot=(0.22, 0, -0.35))
+        mb.sphere(0.14, 10, 8, x=tx + 0.38, y=spire_y + spire_h - 0.18, z=tz + 0.14, mat="rust")
     else:
-        # Sheared-off jagged broken spire stub + snapped rafters
-        mb.cyl(0.65, 1.18, 0.72, segs=8, x=tx + 0.06, y=spire_y + 0.25, z=tz, mat="scorch_dark", rot=(0.20, math.pi / 8, -0.28))
-        mb.strut((tx - 0.4, spire_y + 0.1, tz), (tx + 0.35, spire_y + 1.15, tz - 0.15), 0.08, 0.04, segs=6, mat="charred_wood")
-        mb.strut((tx + 0.4, spire_y + 0.1, tz + 0.2), (tx - 0.15, spire_y + 0.95, tz + 0.35), 0.08, 0.04, segs=6, mat="charred_wood")
+        # 75%: Sheared-off jagged spire skirt with clinging blue slate shards, exposed charred rafters & glowing core!
+        mb.cyl(0.84, 1.24, 0.48, segs=8, x=tx, y=spire_y + 0.22, z=tz, mat="spire_dark", rot=(0.08, math.pi / 8, -0.14))
+        mb.cyl(0.92, 0.96, 0.14, segs=8, x=tx + 0.04, y=spire_y + 0.46, z=tz, mat="teal", rot=(0.12, math.pi / 8, -0.18))
+        mb.ico(0.45, 1, x=tx, y=spire_y + 0.42, z=tz, mat="ember_glow", scale=(1.0, 0.55, 1.0))
+        # Jagged sheared spire slate shards + protruding charred spire rafters
+        for si_s in range(5):
+            sa_s = si_s * (math.pi * 2 / 5) + 0.3
+            mb.strut((tx + math.cos(sa_s) * 0.72, spire_y + 0.25, tz + math.sin(sa_s) * 0.72),
+                     (tx + math.cos(sa_s) * 0.18, spire_y + rng.uniform(1.05, 1.55), tz + math.sin(sa_s) * 0.18),
+                     0.065, 0.035, segs=6, mat="charred_wood")
+            if si_s % 2 == 0:
+                mb.box(0.48, 0.68, 0.08, x=tx + math.cos(sa_s) * 0.64, y=spire_y + 0.68, z=tz + math.sin(sa_s) * 0.64,
+                       mat="spire", rot=(0.25, -sa_s, 0.22), bevel=0.012)
 
-    # Windmill tripod struts
+    # Windmill tripod struts (preserved)
     hub = (-1.55, DECK_Y + 3.15, -1.35)
     for pt in ((-1.15, DECK_Y + 0.12, -1.90), (0.55, DECK_Y + 2.55, -1.52), (-0.95, DECK_Y + 2.35, -0.72)):
         mb.strut(pt, hub, 0.075, 0.06, segs=8, mat=beam_mat)
-    mb.sphere(0.18, 12, 8, x=hub[0], y=hub[1], z=hub[2], mat="rust_dark" if dmg >= 50 else "brass")
+    mb.sphere(0.18, 12, 8, x=hub[0], y=hub[1], z=hub[2], mat=brass_m)
+
+    # Climbing ivy vines (lush at 25%, wilting/charred at 50%)
+    if dmg < 75:
+        def vine(vx, vy0, vz, height, lean):
+            steps = max(4, int(height / 0.28))
+            for i in range(steps + 1):
+                if dmg == 50 and i % 3 == 0:
+                    continue
+                t = i / steps
+                lmat = "charred_wood" if (dmg == 50 and i % 2 == 0) else ("leaf" if i % 2 else "leaf_dark")
+                mb.ico(0.13 - t * 0.035, 1,
+                       x=vx + math.sin(i * 1.7) * 0.09 + lean * t,
+                       y=vy0 + t * height, z=vz, mat=lmat, scale=(1, 0.85, 1))
+                if dmg == 25 and i % 3 == 1:
+                    mb.ico(0.055, 1, x=vx + 0.12, y=vy0 + t * height, z=vz + 0.08, mat="flower_pink")
+        vine(cx - cotW / 2 + 0.05, cy + 0.15, cz + cotD / 2 + 0.10, 2.2, 0.15)
+        vine(cx + cotW / 2 - 0.05, cy + 0.15, cz + cotD / 2 + 0.10, 1.7, -0.12)
+        vine(tx - towW / 2 - 0.08, ty + 0.20, tz - towW / 2 + 0.15, 2.6, 0.0)
 
     mb.finalize()
 
