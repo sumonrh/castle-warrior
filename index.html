@@ -49,7 +49,39 @@
     opacity: 0; transition: opacity .2s ease, transform .2s ease; white-space: nowrap;
   }
   #camToast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-  body.hide-touch-ui .controls, body.hide-touch-ui .weapons { display: none !important; }
+  body.hide-touch-ui .controls, body.hide-touch-ui .weapons, body.hide-touch-ui #questBar { display: none !important; }
+  .q-badge {
+    display: none; align-items: center; justify-content: center;
+    padding: 1px 6px; border-radius: 999px; font-size: 9px; font-weight: 950; letter-spacing: .06em;
+    background: rgba(24,34,48,.88); color: #7ef2ff; border: 1px solid rgba(126,242,255,.55);
+    box-shadow: 0 1px 4px rgba(0,0,0,.28); white-space: nowrap; line-height: 1.35;
+  }
+  body.input-quest3 .q-badge { display: inline-flex; }
+  body.input-quest3 .weapons button { height: 112px; width: 118px; gap: 2px; }
+  body.input-quest3 #jumpBtn { flex-direction: column; height: 54px; gap: 2px; line-height: 1.05; }
+  body.input-quest3 .controls button.turn { flex-direction: column; height: 52px; gap: 1px; font-size: 11px; }
+  body.input-quest3 .controls button.walk { height: 66px; }
+  #questBar {
+    display: none; position: fixed; z-index: 8; left: 50%; transform: translateX(-50%);
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 14px);
+    padding: 7px 14px; border-radius: 16px; max-width: calc(100vw - 320px);
+    background: rgba(22,30,42,.82); border: 1.5px solid rgba(126,242,255,.45);
+    color: #eef8ff; font-size: 11px; font-weight: 850; letter-spacing: .02em;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 6px 20px rgba(10,18,28,.36); pointer-events: none;
+    flex-wrap: wrap; justify-content: center; gap: 5px 12px;
+  }
+  body.input-quest3 #questBar { display: flex; }
+  #questBar .qb-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  #questBar .qb-key {
+    padding: 1px 6px; border-radius: 6px; background: rgba(126,242,255,.18);
+    border: 1px solid rgba(126,242,255,.55); color: #8af4ff; font-size: 10px; font-weight: 950;
+  }
+  #devicePill {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+    background: rgba(60,166,96,.18); border: 1px solid rgba(46,139,82,.45);
+    color: #1f6b3a; font-size: 9.5px; font-weight: 950; letter-spacing: .05em; vertical-align: middle;
+  }
   .settings-list { display: flex; flex-direction: column; gap: 9px; margin: 6px 0 16px; text-align: left; }
   .setting-row {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -398,9 +430,9 @@
 </div>
 <div id="hudRight" aria-live="polite">
   <div class="hud-tools">
-    <button type="button" id="camBtn" title="Switch camera view (press C)">CAM: 3P</button>
+    <button type="button" id="camBtn" title="Switch camera view (press C or B on Quest 3)">CAM: FAR</button>
     <button type="button" id="soundBtn" aria-pressed="true" title="Toggle sound effects">SFX ON</button>
-    <button type="button" id="settingsBtn" aria-label="Open game settings" title="Game Settings (press O)">&#9881;</button>
+    <button type="button" id="settingsBtn" aria-label="Open game settings" title="Game Settings (press O or Y on Quest 3)">&#9881; <span class="q-badge">Y</span></button>
   </div>
   <div id="hudMeta">
     <span title="Score">&#9733; <b id="scoreText">0</b></span>
@@ -408,33 +440,43 @@
     <span title="Coins"><span class="coin-dot" aria-hidden="true"></span> <b id="coinText">0</b></span>
     <span title="Distance to the finish gate">Gate <b id="gateText">—</b></span>
   </div>
-  <div id="hudMeta2"><span id="streakText" title="Kill streak multiplier">&#9733; x1.0</span><span id="pursuerText" title="Seasonal pursuer distance">Flood —</span><span id="legText" title="Castle leg condition">Legs 100%</span></div>
+  <div id="hudMeta2"><span id="streakText" title="Kill streak multiplier">&#9733; x1.0</span><span id="pursuerText" title="Seasonal pursuer distance">Flood Standby</span><span id="legText" title="Castle leg condition">Legs 100%</span></div>
   <div id="stageProgress" aria-hidden="true"><div id="stageProgressFill"></div></div>
-  <button type="button" id="upgradeBtn" aria-label="Open the weapon workshop to spend coins on machine guns, gatling guns, rocket launchers, guided rockets, and armor">&#9650; UPGRADES</button>
+  <button type="button" id="upgradeBtn" aria-label="Open the weapon workshop to spend coins on machine guns, gatling guns, rocket launchers, guided rockets, and armor">&#9650; UPGRADES <span class="q-badge">X</span></button>
 </div>
-<div id="camToast" aria-hidden="true">Camera: 3rd Person · Medium</div>
+<div id="camToast" aria-hidden="true">Camera: 3rd Person · Far</div>
 <div id="blocked">Road blocked — destroy the checkpost!</div>
 <div id="saveIndicator" aria-hidden="true">&#10003; Saved</div>
+<div id="questBar" aria-hidden="true">
+  <span class="qb-item"><span class="qb-key">L-STICK</span> Move &amp; Turn</span>
+  <span class="qb-item"><span class="qb-key">RT</span> Gun</span>
+  <span class="qb-item"><span class="qb-key">LT</span> Rocket</span>
+  <span class="qb-item"><span class="qb-key">R-GRIP</span> Jump</span>
+  <span class="qb-item"><span class="qb-key">L-GRIP</span> Target</span>
+  <span class="qb-item"><span class="qb-key">B</span> Camera</span>
+  <span class="qb-item"><span class="qb-key">X</span> Upgrades</span>
+  <span class="qb-item"><span class="qb-key">Y</span> Settings</span>
+</div>
 <div id="stageBanner" aria-hidden="true">
   <div class="kicker" id="bannerKicker">STAGE 1 / 5</div>
   <div class="name" id="bannerName">Spring</div>
   <div class="objective" id="bannerObjective">Blossom checkposts guard the spring road — the Spring Boss waits at the gate.</div>
 </div>
 <div class="controls left">
-  <button type="button" id="jumpBtn" aria-label="Jump: tap alone to jump in place, hold forward or back first to jump that way and dodge mortar shells">&#8679; JUMP</button>
-  <button type="button" class="walk" id="forwardBtn" data-key="forward" aria-label="Hold to walk forward along the path"><span class="walk-arrow">&#9650;</span><span class="walk-label">FORWARD</span></button>
+  <button type="button" id="jumpBtn" aria-label="Jump: tap alone to jump in place, hold forward or back first to jump that way and dodge mortar shells"><span>&#8679; JUMP</span><span class="q-badge">R-GRIP</span></button>
+  <button type="button" class="walk" id="forwardBtn" data-key="forward" aria-label="Hold to walk forward along the path"><span class="walk-arrow">&#9650;</span><span class="walk-label">FORWARD</span><span class="q-badge">L-STICK &#9650;</span></button>
   <div class="row turn-row">
-    <button type="button" class="turn" id="leftBtn" data-key="left" aria-label="Hold to turn castle left">&#9664; LEFT</button>
-    <button type="button" class="turn" id="rightBtn" data-key="right" aria-label="Hold to turn castle right">RIGHT &#9654;</button>
+    <button type="button" class="turn" id="leftBtn" data-key="left" aria-label="Hold to turn castle left"><span>&#9664; LEFT</span><span class="q-badge">L-STK &#9664;</span></button>
+    <button type="button" class="turn" id="rightBtn" data-key="right" aria-label="Hold to turn castle right"><span>RIGHT &#9654;</span><span class="q-badge">L-STK &#9654;</span></button>
   </div>
-  <button type="button" class="walk" id="backBtn" data-key="back" aria-label="Hold to walk backward along the path"><span class="walk-arrow">&#9660;</span><span class="walk-label">BACK</span></button>
+  <button type="button" class="walk" id="backBtn" data-key="back" aria-label="Hold to walk backward along the path"><span class="walk-arrow">&#9660;</span><span class="walk-label">BACK</span><span class="q-badge">L-STICK &#9660;</span></button>
 </div>
 <div class="weapons">
   <button type="button" id="fireBtn" aria-label="Fire turret gun, 20 damage per shot">
-    <span class="wname" id="gunNameText">FIRE</span><span class="wdmg" id="gunDmgText">Gun · 20 dmg</span><span class="wready" id="fireReady">READY</span><span class="heat-track" aria-hidden="true"><span id="heatFill" style="display:block"></span></span>
+    <span class="q-badge">RT · RIGHT TRIG</span><span class="wname" id="gunNameText">FIRE</span><span class="wdmg" id="gunDmgText">Gun · 20 dmg</span><span class="wready" id="fireReady">READY</span><span class="heat-track" aria-hidden="true"><span id="heatFill" style="display:block"></span></span>
   </button>
   <button type="button" id="rocketBtn" aria-label="Fire rocket launcher, 120 splash damage">
-    <span class="wname" id="rocketNameText">ROCKET</span><span class="wdmg" id="rocketDmgText">120 dmg · splash</span><span class="wready" id="rocketReady">READY</span>
+    <span class="q-badge">LT · LEFT TRIG</span><span class="wname" id="rocketNameText">ROCKET</span><span class="wdmg" id="rocketDmgText">120 dmg · splash</span><span class="wready" id="rocketReady">READY</span>
   </button>
 </div>
 <div id="vignette" aria-hidden="true"></div>
@@ -568,6 +610,15 @@
       <div class="setting-row">
         <div><span class="s-label">Master Volume</span><span class="s-sub" id="settingVolLabel">100%</span></div>
         <input type="range" id="settingVolRange" min="0" max="100" step="5" value="100" aria-label="Master Volume" />
+      </div>
+      <div class="setting-row">
+        <div><span class="s-label">Device &amp; Controls <span id="devicePill">Desktop</span></span><span class="s-sub">Auto-detects PC, Touch &amp; Meta Quest 3</span></div>
+        <select id="settingInputMode" aria-label="Device and Input Mode">
+          <option value="auto">Auto-Detect</option>
+          <option value="desktop">Desktop (Keyboard)</option>
+          <option value="touch">Touchscreen</option>
+          <option value="quest3">Meta Quest 3</option>
+        </select>
       </div>
       <div class="setting-row">
         <div><span class="s-label">On-Screen Controls</span><span class="s-sub">Walk, jump &amp; fire buttons</span></div>
@@ -4587,7 +4638,7 @@
   }
 
   // ---------- weapons, enemies & combat ----------
-  var GUN_RANGE = 36, ROCKET_RANGE = 40, ROCKET_SPLASH = 6.5;
+  var GUN_RANGE = 36, ROCKET_RANGE = 40, HERO_MAX_RANGE = ROCKET_RANGE + 8, ROCKET_SPLASH = 6.5;
   // ----- three difficulty levels (current baseline = Rookie) -----
   var DIFFICULTIES = {
     rookie: {
@@ -4695,6 +4746,7 @@
   var streakPoints = 0, streakTimer = 0;
   var stageDamageTaken = false;
   var pursuerU = 0, pursuerGap = 999, pursuerDmgAcc = 0, pursuerWarnTimer = 0, pursuerGrace = 0;
+  var pursuerActive = false, pursuerReason = '', pursuerIdleTimer = 0, pursuerCalmTimer = 0, maxStageU = 0;
   var PURSUERS = [
     { name: 'Flood', color: 0x2a9dcc, accent: 0xbfeef8 },
     { name: 'Wildfire', color: 0xe0641f, accent: 0xffd23e },
@@ -5405,7 +5457,7 @@
       burstLeft: 0, burstTimer: 0, burstGap: 0.18,
       baseDmg: dmg || 8, baseEvery: every || [1.9, 2.4],
       dmg: dmg || 8, every: every || [1.9, 2.4], big: !!big,
-      projSpeed: 19, spread: 1.6, lead: 0.5, intervalScale: 1, range: 34
+      projSpeed: 19, spread: 1.6, lead: 0.5, intervalScale: 1, range: HERO_MAX_RANGE
     };
   }
 
@@ -6852,7 +6904,7 @@
     if (!e || !e.alive || !e.active || e.dormant) return false;
     var dist = castle.position.distanceTo(e.group.position);
     var ahead = e.group.position.clone().sub(castle.position).dot(currentFrame.tan);
-    return dist <= 56 && ahead >= -18;
+    return dist <= HERO_MAX_RANGE && ahead >= -18;
   }
   function targetCandidates() {
     // every enemy the guns could engage, ordered left-to-right by bearing
@@ -7096,7 +7148,7 @@
       cn.projSpeed = ((cn.big ? 15.5 : 17.5) + e.stage * 1.7 + e.order * 0.28) * dc.projSpeedMult;
       cn.spread = Math.max(0.38, (2.3 - e.stage * 0.36 - e.order * 0.09) * dc.spreadMult) * (cn.big ? 0.75 : 1);
       cn.lead = Math.min(0.98, 0.34 + e.stage * 0.13 + e.order * 0.03 + dc.leadBonus);
-      cn.range = (e.kind === 'boss' ? 41 : 34) + e.stage * 1.4;
+      cn.range = HERO_MAX_RANGE + (e.kind === 'boss' ? 4 : 0) + e.stage * 1.0;
       // staggered, randomised first shots so a stage never opens with a salvo
       cn.timer = (1.5 + e.order * 0.28 + ci * 0.85) * (0.8 + Math.random() * 0.55) * dc.intervalMult;
     });
@@ -7151,9 +7203,11 @@
     stageDamageTaken = false;
     themePursuer(stageIdx);
     setStageAtmosphere(stageIdx);
-    pursuerGroup.visible = true;
-    pursuerU = STAGE_DEFS[stageIdx].start - 68 / curveLen;
-    pursuerGap = 68; pursuerDmgAcc = 0; pursuerGrace = diffCfg().pursuerGrace;
+    pursuerGroup.visible = false;
+    pursuerU = STAGE_DEFS[stageIdx].start - 82 / curveLen;
+    pursuerGap = 82; pursuerDmgAcc = 0; pursuerGrace = diffCfg().pursuerGrace;
+    pursuerActive = false; pursuerReason = ''; pursuerIdleTimer = 0; pursuerCalmTimer = 0;
+    maxStageU = STAGE_DEFS[stageIdx].start;
     gatlingSpin = 0; equipPop = 0;
     gunFlash.visible = false; rocketFlash.visible = false;
     refreshWeaponVisuals();
@@ -7381,10 +7435,10 @@
     }
     var pu = document.getElementById('pursuerText');
     if (pu) {
-      var gapTxt = pursuerGap > 900 ? '\u2014' : Math.max(0, Math.round(pursuerGap)) + 'm';
+      var gapTxt = !pursuerActive ? 'Standby' : (pursuerGap > 900 ? '\u2014' : Math.max(0, Math.round(pursuerGap)) + 'm');
       var ptxt = PURSUERS[currentStage].name + ' ' + gapTxt;
       if (pu.textContent !== ptxt) pu.textContent = ptxt;
-      pu.className = pursuerGap < 26 ? 'warn' : '';
+      pu.className = pursuerActive && pursuerGap < 26 ? 'warn' : '';
     }
     var lg = document.getElementById('legText');
     if (lg) {
@@ -7444,27 +7498,73 @@
         streakPoints = Math.max(0, streakPoints - dt * 13 / (1 + runUpgrades.streak * 0.7));
       }
     }
-    // seasonal pursuer
+    // seasonal environmental disaster: stays dormant until player moves back too far or waits too long to advance
     var bossFight = false;
     enemies.forEach(function (e) {
       if (e.kind === 'boss' && e.alive && e.active &&
-          castle.position.distanceTo(e.group.position) < 48) bossFight = true;
+          castle.position.distanceTo(e.group.position) < 52) bossFight = true;
     });
+    if (u > maxStageU) maxStageU = u;
+    var retreatDist = Math.max(0, (maxStageU - u) * curveLen);
+    var waitLimit = diffCfg().pursuerGrace + 5.0; // Rookie 12s, Veteran 10.5s, Warlord 9s
     pursuerGap = -forwardDistTo(pursuerU);
     if (live && chestState === 'hidden') {
-      if (pursuerGrace > 0) {
-        pursuerGrace -= dt;
-      } else if (bossFight) {
-        if (pursuerGap < 36) pursuerU -= Math.min(36 - pursuerGap, 5 * dt) / curveLen;
+      if (bossFight) {
+        pursuerActive = false;
+        pursuerIdleTimer = 0;
+        if (pursuerGap < 44) pursuerU -= Math.min(44 - pursuerGap, 6 * dt) / curveLen;
       } else {
-        var pSpeed = (2.55 + currentStage * 0.32) * diffCfg().pursuerSpeedMult;
-        if (pursuerGap > 72) pSpeed += Math.min(2.2, (pursuerGap - 72) * 0.05);
-        if (pursuerGap < 20) pSpeed *= 0.82;
-        pursuerU += pSpeed * dt / curveLen;
-        pursuerGap = -forwardDistTo(pursuerU);
-        if (pursuerGap < 4.6) { pursuerU = u - 4.6 / curveLen; pursuerGap = 4.6; }
+        // Track idle / stalling time when not moving forward
+        if (speed > 1.2) {
+          pursuerIdleTimer = Math.max(0, pursuerIdleTimer - dt * 1.8);
+          if (pursuerActive && retreatDist < 6) {
+            pursuerCalmTimer += dt;
+            if (pursuerCalmTimer >= 4.0) {
+              pursuerActive = false;
+              pursuerCalmTimer = 0;
+              setStatus(PURSUERS[currentStage].name + ' recedes — keep advancing!');
+            }
+          }
+        } else {
+          pursuerCalmTimer = 0;
+          // Slow timer slightly while actively shooting a road blocker so firefights feel fair
+          var idleRate = (blockedBy && (firing.gun || firing.rocket)) ? 0.35 : 1.0;
+          pursuerIdleTimer += dt * idleRate;
+        }
+        // Trigger disaster if player moves back too far (>20m) or waits too long without moving forward
+        if (!pursuerActive) {
+          if (retreatDist > 20) {
+            pursuerActive = true;
+            pursuerReason = 'retreat';
+            pursuerU = u - 48 / curveLen;
+            pursuerGap = 48;
+            sfx.play('pursuerWarn', 0.9);
+            setStatus(PURSUERS[currentStage].name + ' triggered — you retreated too far! Move forward!');
+          } else if (pursuerIdleTimer >= waitLimit) {
+            pursuerActive = true;
+            pursuerReason = 'idle';
+            pursuerU = u - 54 / curveLen;
+            pursuerGap = 54;
+            sfx.play('pursuerWarn', 0.9);
+            setStatus(PURSUERS[currentStage].name + ' is closing in — keep moving forward!');
+          } else {
+            // Keep dormant disaster parked safely behind out of sight
+            var parkU = u - 88 / curveLen;
+            if (pursuerU > parkU) pursuerU -= Math.min(pursuerU - parkU, 7 * dt / curveLen);
+            else pursuerU = parkU;
+          }
+        }
+        if (pursuerActive) {
+          var pSpeed = (3.1 + currentStage * 0.35) * diffCfg().pursuerSpeedMult;
+          if (retreatDist > 20) pSpeed *= 1.3;
+          if (pursuerGap > 64) pSpeed += Math.min(2.5, (pursuerGap - 64) * 0.06);
+          if (pursuerGap < 20) pSpeed *= 0.86;
+          pursuerU += pSpeed * dt / curveLen;
+          pursuerGap = -forwardDistTo(pursuerU);
+          if (pursuerGap < 4.6) { pursuerU = u - 4.6 / curveLen; pursuerGap = 4.6; }
+        }
       }
-      if (pursuerGap < 9 && !bossFight) {
+      if (pursuerActive && pursuerGap < 9 && !bossFight) {
         pursuerDmgAcc += (5 + currentStage * 1.6) * diffCfg().dmgMult * dt;
         pursuerWarnTimer -= dt;
         if (pursuerWarnTimer <= 0) { pursuerWarnTimer = 1.1; sfx.play('pursuerWarn', 0.9); }
@@ -7483,7 +7583,7 @@
     var pf = frameAt(pursuerU);
     pursuerGroup.position.set(pf.p.x, bridgeBump(pursuerU), pf.p.z);
     pursuerGroup.rotation.y = pf.yaw;
-    pursuerGroup.visible = pursuerGap < 95;
+    pursuerGroup.visible = pursuerActive && pursuerGap < 95;
     pursuerParts.forEach(function (part) {
       part.obj.position.y = part.baseY + Math.sin(elapsed * 2.6 + part.phase) * 0.35;
       if (!part.wall) part.obj.rotation.y = elapsed * 0.7 + part.phase;
@@ -8460,13 +8560,14 @@
   });
 
   // ---------- Game Settings menu & persistence ----------
-  var SETTINGS_KEY = 'castle-warrior-settings-v1';
+  var SETTINGS_KEY = 'castle-warrior-settings-v2';
   var gameSettings = {
     quality: 'high',
-    camMode: 'medium',
+    camMode: 'far',
     cameraShake: true,
     volume: 100,
-    showTouchControls: true
+    showTouchControls: true,
+    inputMode: 'auto'
   };
   var settingsOpen = false, settingsWasPaused = false, camToastTimer = null;
   function showCamToast(text) {
@@ -8508,6 +8609,212 @@
       b.classList.toggle('active', b.getAttribute('data-q') === gameSettings.quality);
     });
   }
+  // ---------- Automatic Device Detection & Meta Quest 3 Controller Input ----------
+  var detectedDevice = 'desktop';
+  var activeInputMode = 'desktop';
+  var xrVrSupported = false;
+  var gpActive = false;
+  var gpState = { forward: false, back: false, left: false, right: false, gun: false, rocket: false };
+  var gpPrev = { jump: false, cam: false, upgrades: false, settings: false, target: false, confirm: false };
+
+  function hasQuestGamepad() {
+    if (!navigator.getGamepads) return false;
+    try {
+      var pads = navigator.getGamepads();
+      for (var i = 0; i < pads.length; i++) {
+        var gp = pads[i];
+        if (!gp || !gp.connected) continue;
+        if (gp.hand === 'left' || gp.hand === 'right') return true;
+        if (/oculus|quest|meta|touch|openxr|xr/i.test(gp.id || '')) return true;
+      }
+    } catch (err) {}
+    return false;
+  }
+  function detectDeviceType() {
+    var ua = navigator.userAgent || '';
+    var isQuestUa = /OculusBrowser|Quest\s*3|Quest\s*2|Meta\s*Quest|\bQuest\b|VR\b/i.test(ua);
+    if (isQuestUa || hasQuestGamepad() || (xrVrSupported && ('ontouchstart' in window || navigator.maxTouchPoints > 0))) {
+      return 'quest3';
+    }
+    if ('ontouchstart' in window || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)) {
+      return 'touch';
+    }
+    return 'desktop';
+  }
+  function applyInputMode() {
+    detectedDevice = detectDeviceType();
+    activeInputMode = gameSettings.inputMode === 'auto' ? detectedDevice : gameSettings.inputMode;
+    document.body.classList.toggle('input-quest3', activeInputMode === 'quest3');
+    document.body.classList.toggle('input-touch', activeInputMode === 'touch');
+    document.body.classList.toggle('input-desktop', activeInputMode === 'desktop');
+    var pill = document.getElementById('devicePill');
+    if (pill) {
+      pill.textContent = detectedDevice === 'quest3' ? 'Meta Quest 3' : detectedDevice === 'touch' ? 'Touchscreen' : 'Desktop';
+    }
+    var inpSel = document.getElementById('settingInputMode');
+    if (inpSel) inpSel.value = gameSettings.inputMode;
+    var camBtn = document.getElementById('camBtn');
+    if (camBtn && typeof getCamMode === 'function') {
+      camBtn.innerHTML = getCamMode().shortLabel + ' <span class="q-badge">B</span>';
+    }
+  }
+  if (navigator.xr && typeof navigator.xr.isSessionSupported === 'function') {
+    navigator.xr.isSessionSupported('immersive-vr').then(function (ok) {
+      if (ok) { xrVrSupported = true; applyInputMode(); }
+    }).catch(function () {});
+  }
+  window.addEventListener('gamepadconnected', function (e) {
+    if (e.gamepad && (e.gamepad.hand === 'left' || e.gamepad.hand === 'right' || /oculus|quest|meta|touch|openxr|xr/i.test(e.gamepad.id || ''))) {
+      applyInputMode();
+      setStatus('Meta Quest 3 controllers detected — L-Stick move/turn, RT gun, LT rocket, R-Grip jump!');
+    }
+  });
+
+  function btnPressed(gp, idx, thresh) {
+    if (!gp || !gp.buttons || idx >= gp.buttons.length) return false;
+    var b = gp.buttons[idx];
+    if (!b) return false;
+    return b.pressed || (typeof b.value === 'number' && b.value > (thresh || 0.45));
+  }
+  function pollQuestControllers() {
+    if (!navigator.getGamepads) return;
+    var pads;
+    try { pads = navigator.getGamepads(); } catch (err) { return; }
+    if (!pads) return;
+
+    var leftPad = null, rightPad = null, stdPad = null;
+    for (var i = 0; i < pads.length; i++) {
+      var gp = pads[i];
+      if (!gp || !gp.connected) continue;
+      var id = (gp.id || '').toLowerCase();
+      if (gp.hand === 'left' || id.indexOf('left') >= 0) leftPad = gp;
+      else if (gp.hand === 'right' || id.indexOf('right') >= 0) rightPad = gp;
+      else if (!stdPad) stdPad = gp;
+    }
+    if (!leftPad && !rightPad && !stdPad) {
+      if (gpActive) {
+        ['forward', 'back', 'left', 'right'].forEach(function (k) {
+          if (gpState[k]) { keys[k] = false; if (buttons[k]) buttons[k].classList.remove('pressed'); gpState[k] = false; }
+        });
+        if (gpState.gun) { firing.gun = false; fireBtn.classList.remove('pressed'); gpState.gun = false; }
+        if (gpState.rocket) { firing.rocket = false; rocketBtn.classList.remove('pressed'); gpState.rocket = false; }
+        gpActive = false;
+      }
+      return;
+    }
+    gpActive = true;
+    var lx = 0, ly = 0, rx = 0;
+    var wantGun = false, wantRocket = false;
+    var wantJump = false, wantTarget = false, wantCam = false, wantUpgrades = false, wantSettings = false, wantConfirm = false;
+
+    if (leftPad || rightPad) {
+      // Split-hand Meta Quest 3 Touch Plus controllers (WebXR / Oculus Browser mapping)
+      if (leftPad) {
+        var la = leftPad.axes || [];
+        var useXrAxes = la.length >= 4 && (Math.abs(la[2]) > 0.02 || Math.abs(la[3]) > 0.02 || (Math.abs(la[0]) < 0.02 && Math.abs(la[1]) < 0.02));
+        lx = useXrAxes ? (la[2] || 0) : (la[0] || 0);
+        ly = useXrAxes ? (la[3] || 0) : (la[1] || 0);
+        wantRocket = btnPressed(leftPad, 0, 0.35);           // Left Trigger -> Rocket
+        wantTarget = btnPressed(leftPad, 1, 0.45);           // Left Side Grip -> Cycle Target
+        wantUpgrades = btnPressed(leftPad, 4) || btnPressed(leftPad, 2); // X button -> Upgrades
+        wantSettings = btnPressed(leftPad, 5) || btnPressed(leftPad, 3); // Y / Menu -> Settings
+      }
+      if (rightPad) {
+        var ra = rightPad.axes || [];
+        var useXrR = ra.length >= 4 && (Math.abs(ra[2]) > 0.02 || Math.abs(ra[0]) < 0.02);
+        rx = useXrR ? (ra[2] || 0) : (ra[0] || 0);
+        wantGun = btnPressed(rightPad, 0, 0.35);             // Right Trigger -> Gun
+        wantJump = btnPressed(rightPad, 1, 0.45);            // Right Side Grip -> Jump
+        wantConfirm = btnPressed(rightPad, 4);               // A button -> Confirm / Secondary Jump
+        wantCam = btnPressed(rightPad, 5);                   // B button -> Cycle Camera / Close modal
+      }
+    } else if (stdPad) {
+      // Unified standard gamepad (Quest 3 Browser 2D flat-window combined controller mapping)
+      var sa = stdPad.axes || [];
+      lx = sa[0] || 0;
+      ly = sa[1] || 0;
+      rx = sa[2] || 0;
+      wantGun = btnPressed(stdPad, 7, 0.35);                 // RT -> Gun
+      wantRocket = btnPressed(stdPad, 6, 0.35);              // LT -> Rocket
+      wantJump = btnPressed(stdPad, 5, 0.45);                // R-Grip / RB -> Jump
+      wantTarget = btnPressed(stdPad, 4, 0.45);              // L-Grip / LB -> Cycle Target
+      wantConfirm = btnPressed(stdPad, 0);                   // A -> Confirm / Secondary Jump
+      wantCam = btnPressed(stdPad, 1);                       // B -> Cycle Camera / Close modal
+      wantUpgrades = btnPressed(stdPad, 2);                  // X -> Upgrades
+      wantSettings = btnPressed(stdPad, 3) || btnPressed(stdPad, 9); // Y / Menu -> Settings
+    }
+
+    var dz = 0.24;
+    var nextMove = {
+      forward: ly < -dz,
+      back: ly > dz,
+      left: lx < -dz || rx < -dz,
+      right: lx > dz || rx > dz
+    };
+    ['forward', 'back', 'left', 'right'].forEach(function (k) {
+      if (nextMove[k] !== gpState[k]) {
+        gpState[k] = nextMove[k];
+        keys[k] = nextMove[k];
+        if (buttons[k]) buttons[k].classList.toggle('pressed', nextMove[k]);
+      }
+    });
+    if (wantGun !== gpState.gun) {
+      gpState.gun = wantGun;
+      firing.gun = wantGun;
+      fireBtn.classList.toggle('pressed', wantGun);
+      if (wantGun) sfx.ensure();
+    }
+    if (wantRocket !== gpState.rocket) {
+      gpState.rocket = wantRocket;
+      firing.rocket = wantRocket;
+      rocketBtn.classList.toggle('pressed', wantRocket);
+      if (wantRocket) sfx.ensure();
+    }
+    // Edge-triggered actions
+    var doJump = wantJump || (wantConfirm && !paused && !shopOpen && !settingsOpen);
+    if (doJump && !gpPrev.jump) {
+      sfx.ensure();
+      if (jumpBtn) { jumpBtn.classList.add('pressed'); setTimeout(function () { jumpBtn.classList.remove('pressed'); }, 150); }
+      startJump(keys.forward && !keys.back ? 1 : keys.back && !keys.forward ? -1 : 0);
+    }
+    gpPrev.jump = doJump;
+
+    if (wantConfirm && !gpPrev.confirm && paused) {
+      var primary = document.querySelector('.overlay.show button');
+      if (primary) primary.click();
+    }
+    gpPrev.confirm = wantConfirm;
+
+    if (wantTarget && !gpPrev.target) {
+      sfx.ensure();
+      cycleTarget(1);
+    }
+    gpPrev.target = wantTarget;
+
+    if (wantCam && !gpPrev.cam) {
+      sfx.ensure();
+      if (settingsOpen) closeSettingsModal();
+      else if (shopOpen) closeShop();
+      else if (document.getElementById('difficultyModal').classList.contains('show')) closeDifficultyModal();
+      else cycleCameraMode();
+    }
+    gpPrev.cam = wantCam;
+
+    if (wantUpgrades && !gpPrev.upgrades) {
+      sfx.ensure(); sfx.play('click');
+      if (shopOpen) closeShop();
+      else if (!paused && !gameOver) openShop(null);
+    }
+    gpPrev.upgrades = wantUpgrades;
+
+    if (wantSettings && !gpPrev.settings) {
+      sfx.ensure(); sfx.play('click');
+      if (settingsOpen) closeSettingsModal();
+      else if (!shopOpen) openSettingsModal();
+    }
+    gpPrev.settings = wantSettings;
+  }
+
   function syncSettingsUi() {
     document.querySelectorAll('#settingQualityGroup .seg-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-q') === gameSettings.quality);
@@ -8525,6 +8832,7 @@
     var touchBtn = document.getElementById('settingTouchBtn');
     if (touchBtn) { touchBtn.textContent = gameSettings.showTouchControls ? 'SHOW' : 'HIDE'; touchBtn.classList.toggle('on', gameSettings.showTouchControls); }
     document.body.classList.toggle('hide-touch-ui', !gameSettings.showTouchControls);
+    applyInputMode();
   }
   function loadSettings() {
     var storage = saveStorage();
@@ -8539,12 +8847,13 @@
             if (typeof s.cameraShake === 'boolean') gameSettings.cameraShake = s.cameraShake;
             if (typeof s.volume === 'number') gameSettings.volume = Math.max(0, Math.min(100, Math.round(s.volume)));
             if (typeof s.showTouchControls === 'boolean') gameSettings.showTouchControls = s.showTouchControls;
+            if (s.inputMode === 'auto' || s.inputMode === 'desktop' || s.inputMode === 'touch' || s.inputMode === 'quest3') gameSettings.inputMode = s.inputMode;
           }
         }
       } catch (err) {}
     }
     applyGraphicsQuality(gameSettings.quality);
-    var cmIdx = 0;
+    var cmIdx = 2; // default: Far 3rd-person camera
     for (var ci = 0; ci < CAMERA_MODES.length; ci++) {
       if (CAMERA_MODES[ci].id === gameSettings.camMode) { cmIdx = ci; break; }
     }
@@ -8608,6 +8917,12 @@
     if (gameSettings.volume > 0 && sfx.isMuted()) sfx.setMuted(false);
     var volLabel = document.getElementById('settingVolLabel');
     if (volLabel) volLabel.textContent = gameSettings.volume + '%';
+    saveSettings();
+  });
+  document.getElementById('settingInputMode').addEventListener('change', function (e) {
+    var v = e.target.value;
+    gameSettings.inputMode = (v === 'desktop' || v === 'touch' || v === 'quest3') ? v : 'auto';
+    applyInputMode();
     saveSettings();
   });
   document.getElementById('settingTouchBtn').addEventListener('click', function () {
@@ -8806,7 +9121,7 @@
     { id: 'far',    label: '3rd Person · Far',    shortLabel: 'CAM: FAR', dist: 37.0, height: 17.8, lookAhead: 19.0, lookY: 5.5, fov: 46, firstPerson: false },
     { id: 'fp',     label: '1st Person',          shortLabel: 'CAM: 1P', dist: 0.0, height: 6.4, lookAhead: 36.0, lookY: 5.0, fov: 64, firstPerson: true }
   ];
-  var camModeIdx = 0;
+  var camModeIdx = 2; // default: Far 3rd-person camera
   var camDistMult = 1.0;
   var camFovBump = 0;
   var camFwd = new THREE.Vector3();
@@ -8818,8 +9133,8 @@
     camera.updateProjectionMatrix();
     var camBtn = document.getElementById('camBtn');
     if (camBtn) {
-      camBtn.textContent = cm.shortLabel;
-      camBtn.title = 'Camera view: ' + cm.label + ' (press C to cycle)';
+      camBtn.innerHTML = cm.shortLabel + ' <span class="q-badge">B</span>';
+      camBtn.title = 'Camera view: ' + cm.label + ' (press C or B on Quest 3)';
     }
     var camSel = document.getElementById('settingCamMode');
     if (camSel) camSel.value = cm.id;
@@ -8863,6 +9178,7 @@
       // tab is closed mid-stage without any other save trigger firing
       saveClock += dt;
       if (saveClock >= 5) { saveClock = 0; saveGame(false); }
+      pollQuestControllers();
 
       // manual walking only: hold FORWARD to stride ahead, BACK to back-walk.
       // The castle never leaves the path, so there is no steering.
