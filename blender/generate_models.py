@@ -798,77 +798,129 @@ def generate_weapons():
 
 
 # =====================================================================
-# 5. ENEMY CHECKPOST GATEHOUSE (Width ~8.8, facing -Z toward approaching castle)
+# 5. ENEMY CHECKPOST GATEHOUSE (Tall Twin-Tower Gate + Extended Curtain Walls, Width ~49, H ~11.2)
 # =====================================================================
 def generate_enemy_checkpost():
     clear_scene()
     pal = build_palette()
     mb = MeshBuilder("enemy_checkpost", pal)
 
-    # Heavy beveled stone base platform
-    mb.box(8.8, 0.42, 3.2, x=0, y=0.21, z=0, mat="theme_stone", bevel=0.05)
+    # Heavy beveled stone base platform across road & gatehouse
+    mb.box(12.4, 0.56, 4.4, x=0, y=0.28, z=0, mat="theme_stone", bevel=0.06)
 
-    # Twin fortified bastion towers at x = +/- 3.45
-    for tx in (-3.45, 3.45):
-        # Battered stone foundation + tower shaft + corner stone buttresses
-        mb.box(2.05, 0.72, 2.25, x=tx, y=0.58, z=0, mat="theme_stone_dark", bevel=0.05)
-        mb.box(1.74, 3.85, 1.94, x=tx, y=2.22, z=0, mat="theme_stone", bevel=0.04)
-        for bx in (-0.84, 0.84):
-            for bz in (-0.94, 0.94):
-                mb.box(0.28, 3.80, 0.28, x=tx + bx, y=2.20, z=bz, mat="theme_stone_dark", bevel=0.025)
-        # Timber stringcourses & cantilevered parapet deck
-        for by in (1.05, 2.25, 3.40):
-            mb.box(1.90, 0.20, 2.10, x=tx, y=by, z=0, mat="theme_main", bevel=0.02)
-        mb.box(2.12, 0.34, 2.32, x=tx, y=4.22, z=0, mat="theme_main", bevel=0.03)
+    # Twin tall fortified gatehouse towers at x = +/- 4.45
+    for tx in (-4.45, 4.45):
+        # Battered stone foundation + tall tower shaft + heavy corner buttresses
+        mb.box(2.95, 1.05, 3.25, x=tx, y=0.72, z=0, mat="theme_stone_dark", bevel=0.06)
+        mb.box(2.50, 6.10, 2.80, x=tx, y=3.75, z=0, mat="theme_stone", bevel=0.05)
+        for bx in (-1.22, 1.22):
+            for bz in (-1.36, 1.36):
+                mb.box(0.42, 6.00, 0.42, x=tx + bx, y=3.70, z=bz, mat="theme_stone_dark", bevel=0.035)
+        # Timber/stone stringcourses & cantilevered machicolation parapet deck
+        for by in (1.75, 3.55, 5.35):
+            mb.box(2.74, 0.26, 3.04, x=tx, y=by, z=0, mat="theme_main", bevel=0.025)
+        mb.box(3.04, 0.44, 3.34, x=tx, y=6.88, z=0, mat="theme_main", bevel=0.04)
         # Crenellations around all 4 sides
         for ci in range(4):
-            cx_m = tx - 0.75 + ci * 0.50
-            mb.box(0.32, 0.52, 0.30, x=cx_m, y=4.62, z=-0.92, mat="theme_stone", bevel=0.025)
-            mb.box(0.32, 0.52, 0.30, x=cx_m, y=4.62, z=0.92, mat="theme_stone", bevel=0.025)
-        # Steep hipped roof + layered eave trim + gilded finial
-        mb.cone(1.62, 1.62, segs=4, x=tx, y=5.58, z=0, mat="theme_roof", rot=(0, math.pi / 4, 0))
-        mb.box(2.26, 0.14, 2.46, x=tx, y=4.78, z=0, mat="theme_main", bevel=0.02)
-        mb.sphere(0.18, 10, 8, x=tx, y=6.48, z=0, mat="gold")
-        # Glowing arrow-slit window & war banner facing approaching castle (-Z)
-        mb.box(0.66, 0.92, 0.12, x=tx, y=2.88, z=-0.99, mat="theme_accent", bevel=0.02)
-        mb.box(0.44, 0.66, 0.06, x=tx, y=2.88, z=-1.04, mat="window")
-        mb.box(0.80, 1.75, 0.08, x=tx, y=1.55, z=-1.00, mat="theme_banner", bevel=0.01)
-        mb.cone(0.42, 0.58, segs=4, x=tx, y=0.40, z=-1.00, mat="theme_banner", rot=(math.pi, math.pi / 4, 0), scale=(1, 1, 0.22))
-        mb.ico(0.20, 1, x=tx, y=1.85, z=-1.08, mat="theme_accent", scale=(1, 1.15, 0.32))
+            cx_m = tx - 1.08 + ci * 0.72
+            mb.box(0.44, 0.68, 0.42, x=cx_m, y=7.42, z=-1.38, mat="theme_stone", bevel=0.03)
+            mb.box(0.44, 0.68, 0.42, x=cx_m, y=7.42, z=1.38, mat="theme_stone", bevel=0.03)
+        for ci in range(2):
+            cz_m = -0.52 + ci * 1.04
+            mb.box(0.42, 0.68, 0.44, x=tx - 1.24, y=7.42, z=cz_m, mat="theme_stone", bevel=0.03)
+            mb.box(0.42, 0.68, 0.44, x=tx + 1.24, y=7.42, z=cz_m, mat="theme_stone", bevel=0.03)
+        # Steep hipped roof + layered eave trim + gilded finial & war pennant
+        mb.box(3.20, 0.18, 3.50, x=tx, y=7.66, z=0, mat="theme_main", bevel=0.025)
+        mb.cone(2.36, 2.45, segs=4, x=tx, y=8.95, z=0, mat="theme_roof", rot=(0, math.pi / 4, 0))
+        mb.sphere(0.24, 10, 8, x=tx, y=10.22, z=0, mat="gold")
+        mb.cyl(0.04, 0.06, 1.35, segs=8, x=tx, y=10.82, z=0, mat="iron")
+        mb.box(0.06, 0.48, 1.15, x=tx, y=11.15, z=-0.56, mat="theme_banner", bevel=0.01)
+        # Glowing arrow-slit windows (2 stories) & long war banner facing approaching castle (-Z)
+        for wy in (3.10, 5.45):
+            mb.box(0.84, 1.20, 0.14, x=tx, y=wy, z=-1.42, mat="theme_accent", bevel=0.025)
+            mb.box(0.56, 0.88, 0.08, x=tx, y=wy, z=-1.48, mat="window")
+        mb.box(1.08, 2.45, 0.10, x=tx, y=2.35, z=-1.44, mat="theme_banner", bevel=0.012)
+        mb.cone(0.56, 0.78, segs=4, x=tx, y=0.78, z=-1.44, mat="theme_banner", rot=(math.pi, math.pi / 4, 0), scale=(1, 1, 0.22))
+        mb.ico(0.26, 1, x=tx, y=2.75, z=-1.52, mat="white_enamel", scale=(1, 1.15, 0.32))
         # Iron lantern bracket
-        mb.box(0.24, 0.32, 0.24, x=tx, y=3.70, z=-1.12, mat="lantern", bevel=0.02)
+        mb.box(0.30, 0.40, 0.30, x=tx, y=6.20, z=-1.60, mat="lantern", bevel=0.02)
         # Forward-angled iron-tipped chevaux-de-frise spikes
-        for si in range(3):
-            mb.cone(0.13, 0.92, segs=8, x=tx - 0.48 + si * 0.48, y=0.58, z=-1.52, mat="iron_bright", rot=(-math.pi / 2.4, 0, 0))
+        for si in range(4):
+            mb.cone(0.16, 1.25, segs=8, x=tx - 0.96 + si * 0.64, y=0.68, z=-2.15, mat="iron_bright", rot=(-math.pi / 2.4, 0, 0))
 
-    # Striped iron-bound barrier gate across road
-    for gy in (2.05, 1.05):
+    # Overhead fortified stone barbican bridge & cannon gallery across road (y = 4.6..5.4)
+    mb.box(6.6, 1.05, 2.25, x=0, y=4.72, z=0, mat="theme_stone", bevel=0.05)
+    mb.box(6.8, 0.26, 2.48, x=0, y=5.28, z=0, mat="theme_main", bevel=0.03)
+    for bi in range(6):
+        mb.box(0.46, 0.62, 0.38, x=-2.50 + bi * 1.00, y=5.72, z=-1.04, mat="theme_stone_dark", bevel=0.025)
+        mb.box(0.46, 0.62, 0.38, x=-2.50 + bi * 1.00, y=5.72, z=1.04, mat="theme_stone_dark", bevel=0.025)
+    # Central cannon platform
+    mb.box(2.30, 0.40, 1.90, x=0, y=5.20, z=-0.25, mat="theme_main", bevel=0.035)
+
+    # Tall striped iron-bound portcullis barrier gate across road
+    for gy in (3.15, 1.85, 0.90):
         for bi in range(7):
-            mb.box(0.92, 0.44, 0.30, x=-2.76 + bi * 0.92, y=gy, z=0,
+            mb.box(0.96, 0.52, 0.36, x=-2.88 + bi * 0.96, y=gy, z=0,
                    mat="white_enamel" if bi % 2 else "theme_accent", bevel=0.025)
-    for vx in (-2.35, -0.80, 0.80, 2.35):
-        mb.box(0.32, 2.58, 0.36, x=vx, y=1.52, z=0.05, mat="theme_main", bevel=0.025)
-        mb.cone(0.20, 0.58, segs=8, x=vx, y=3.08, z=0.05, mat="iron_bright")
-    # Overhead wooden cannon gallery bridge
-    mb.box(5.6, 0.24, 0.20, x=0, y=1.55, z=0.25, mat="theme_main", rot=(0, 0, 0.24), bevel=0.02)
-    mb.box(5.6, 0.24, 0.20, x=0, y=1.55, z=0.25, mat="theme_main", rot=(0, 0, -0.24), bevel=0.02)
-    mb.box(1.80, 0.34, 1.30, x=0, y=3.05, z=-0.15, mat="theme_main", bevel=0.03)
-    # Heraldic emblem shield on gate center
-    mb.cyl(0.74, 0.74, 0.16, segs=20, x=0, y=2.05, z=-0.30, mat="theme_accent", rot=(math.pi / 2, 0, 0), bevel=0.02)
-    mb.cyl(0.52, 0.52, 0.20, segs=20, x=0, y=2.05, z=-0.33, mat="white_enamel", rot=(math.pi / 2, 0, 0))
-    mb.box(0.16, 0.72, 0.10, x=0, y=2.05, z=-0.46, mat="crimson", bevel=0.01)
-    mb.box(0.52, 0.16, 0.10, x=0, y=2.05, z=-0.46, mat="crimson", bevel=0.01)
-    # Sculpted sandbag breastwork + banded barrels + supply crates
-    for sbi in range(7):
-        mb.ico(0.46, 1, x=-3.0 + sbi * 1.0, y=0.42, z=-1.85, mat="sandbag", scale=(1.25, 0.62, 0.92))
+    for vx in (-2.75, -1.65, -0.55, 0.55, 1.65, 2.75):
+        mb.box(0.32, 3.95, 0.40, x=vx, y=2.12, z=0.08, mat="steel_dark", bevel=0.025)
+        mb.cone(0.20, 0.62, segs=8, x=vx, y=4.35, z=0.08, mat="iron_bright")
+    mb.box(6.8, 0.28, 0.22, x=0, y=2.15, z=0.30, mat="theme_main", rot=(0, 0, 0.26), bevel=0.02)
+    mb.box(6.8, 0.28, 0.22, x=0, y=2.15, z=0.30, mat="theme_main", rot=(0, 0, -0.26), bevel=0.02)
+    # Oversized heraldic emblem shield on gate center
+    mb.cyl(1.02, 1.02, 0.20, segs=22, x=0, y=2.55, z=-0.38, mat="theme_accent", rot=(math.pi / 2, 0, 0), bevel=0.025)
+    mb.cyl(0.72, 0.72, 0.24, segs=22, x=0, y=2.55, z=-0.42, mat="white_enamel", rot=(math.pi / 2, 0, 0))
+    mb.box(0.22, 0.98, 0.12, x=0, y=2.55, z=-0.56, mat="crimson", bevel=0.015)
+    mb.box(0.72, 0.22, 0.12, x=0, y=2.55, z=-0.56, mat="crimson", bevel=0.015)
+
+    # EXTENDED FORTIFIED CURTAIN WALLS left & right (spanning x = -24.5 to -5.8 and +5.8 to +24.5)
+    for side in (-1, 1):
+        # Continuous stone plinth & tall crenellated curtain wall (length 18.6 each side)
+        wx_mid = side * 14.8
+        mb.box(18.4, 0.85, 2.25, x=wx_mid, y=0.42, z=0.15, mat="theme_stone_dark", bevel=0.05)
+        mb.box(18.2, 4.10, 1.75, x=wx_mid, y=2.55, z=0.15, mat="theme_stone", bevel=0.05)
+        mb.box(18.4, 0.30, 2.05, x=wx_mid, y=4.68, z=0.15, mat="theme_main", bevel=0.03)
+        # Wall-top crenellations every 1.25 units
+        for wi in range(14):
+            cx_w = side * (6.4 + wi * 1.28)
+            mb.box(0.56, 0.64, 0.42, x=cx_w, y=5.12, z=-0.68, mat="theme_stone_dark", bevel=0.03)
+            mb.box(0.56, 0.64, 0.42, x=cx_w, y=5.12, z=0.98, mat="theme_stone_dark", bevel=0.03)
+        # Counterfort stone buttresses + forward spikes along the curtain wall
+        for bx_off in (8.6, 11.4, 17.2, 20.4):
+            bx = side * bx_off
+            mb.box(0.72, 4.20, 2.40, x=bx, y=2.15, z=0.12, mat="theme_stone_dark", bevel=0.04)
+            mb.cone(0.15, 1.10, segs=8, x=bx, y=0.62, z=-1.35, mat="iron_bright", rot=(-math.pi / 2.4, 0, 0))
+        # Mid-wall fortified bastion tower at x = +/- 14.4
+        mx = side * 14.4
+        mb.box(2.45, 0.90, 2.75, x=mx, y=0.45, z=0.15, mat="theme_stone_dark", bevel=0.05)
+        mb.box(2.15, 5.45, 2.45, x=mx, y=3.18, z=0.15, mat="theme_stone", bevel=0.05)
+        mb.box(2.48, 0.36, 2.78, x=mx, y=5.96, z=0.15, mat="theme_main", bevel=0.035)
+        mb.cone(1.92, 1.90, segs=4, x=mx, y=7.10, z=0.15, mat="theme_roof", rot=(0, math.pi / 4, 0))
+        mb.sphere(0.19, 10, 8, x=mx, y=8.12, z=0.15, mat="gold")
+        mb.box(0.60, 0.96, 0.12, x=mx, y=4.25, z=-1.10, mat="theme_accent", bevel=0.02)
+        mb.box(0.38, 0.68, 0.06, x=mx, y=4.25, z=-1.16, mat="window")
+        mb.box(0.86, 1.85, 0.09, x=mx, y=2.25, z=-1.12, mat="theme_banner", bevel=0.01)
+        # Outer flank round turret bookend at x = +/- 23.8
+        ox = side * 23.8
+        mb.cyl(1.55, 1.82, 1.10, segs=12, x=ox, y=0.55, z=0.15, mat="theme_stone_dark", bevel=0.05)
+        mb.cyl(1.42, 1.56, 5.60, segs=12, x=ox, y=3.55, z=0.15, mat="theme_stone", bevel=0.04)
+        mb.cyl(1.68, 1.56, 0.42, segs=12, x=ox, y=6.42, z=0.15, mat="theme_main", bevel=0.03)
+        mb.cone(1.92, 2.35, segs=12, x=ox, y=7.80, z=0.15, mat="theme_roof")
+        mb.sphere(0.20, 10, 8, x=ox, y=9.05, z=0.15, mat="gold")
+        mb.cyl(0.035, 0.05, 1.05, segs=6, x=ox, y=9.55, z=0.15, mat="iron")
+        mb.box(0.05, 0.42, 0.92, x=ox, y=9.82, z=-0.30, mat="theme_banner", bevel=0.01)
+
+    # Sculpted sandbag breastwork + banded barrels + supply crates in front of gate
+    for sbi in range(9):
+        mb.ico(0.52, 1, x=-4.0 + sbi * 1.0, y=0.45, z=-2.40, mat="sandbag", scale=(1.25, 0.62, 0.92))
         if sbi % 2 == 0:
-            mb.ico(0.40, 1, x=-3.0 + sbi * 1.0, y=0.88, z=-1.80, mat="sandbag", scale=(1.20, 0.60, 0.88))
-    for bpx, bpz in ((-4.55, 0.90), (4.55, 0.90), (4.55, -0.70)):
-        mb.cyl(0.42, 0.47, 0.96, segs=12, x=bpx, y=0.48, z=bpz, mat="theme_main", bevel=0.02)
-        mb.torus(0.46, 0.035, 14, 6, x=bpx, y=0.72, z=bpz, mat="iron")
-        mb.torus(0.48, 0.035, 14, 6, x=bpx, y=0.24, z=bpz, mat="iron")
-    mb.box(0.86, 0.86, 0.86, x=-4.55, y=0.43, z=-0.75, mat="plank_a", rot=(0, 0.4, 0), bevel=0.03)
-    mb.box(0.66, 0.66, 0.66, x=-4.50, y=1.18, z=-0.70, mat="plank_b", rot=(0, -0.2, 0), bevel=0.025)
+            mb.ico(0.45, 1, x=-4.0 + sbi * 1.0, y=0.95, z=-2.35, mat="sandbag", scale=(1.20, 0.60, 0.88))
+    for bpx, bpz in ((-6.3, 1.15), (6.3, 1.15), (6.3, -1.10), (-6.3, -1.10)):
+        mb.cyl(0.46, 0.52, 1.06, segs=12, x=bpx, y=0.53, z=bpz, mat="theme_main", bevel=0.02)
+        mb.torus(0.50, 0.04, 14, 6, x=bpx, y=0.78, z=bpz, mat="iron")
+        mb.torus(0.52, 0.04, 14, 6, x=bpx, y=0.28, z=bpz, mat="iron")
+    mb.box(1.02, 1.02, 1.02, x=-7.4, y=0.51, z=-1.25, mat="plank_a", rot=(0, 0.4, 0), bevel=0.035)
+    mb.box(0.76, 0.76, 0.76, x=-7.35, y=1.38, z=-1.20, mat="plank_b", rot=(0, -0.2, 0), bevel=0.03)
 
     mb.finalize()
     export_glb("enemy_checkpost.glb")
@@ -938,95 +990,132 @@ def generate_enemy_watchtower():
 
 
 # =====================================================================
-# 7. ENEMY BOSS FORTRESS (Grand 3-Tower Gothic Citadel, Width ~14, H ~13.5)
+# 7. ENEMY BOSS FORTRESS (Colossal 5-Tower Gothic Citadel, Width ~34, H ~24.5)
 # =====================================================================
 def generate_enemy_boss():
     clear_scene()
     pal = build_palette()
     mb = MeshBuilder("enemy_boss", pal)
 
-    # Massive stepped stone bastion foundation
-    mb.box(13.8, 0.56, 6.0, x=0, y=0.28, z=0.4, mat="theme_stone_dark", bevel=0.07)
-    mb.box(13.2, 0.36, 5.4, x=0, y=0.68, z=0.4, mat="theme_stone", bevel=0.05)
+    # Grand stepped stone bastion foundation terrace
+    mb.box(32.8, 0.95, 11.0, x=0, y=0.47, z=0.8, mat="theme_stone_dark", bevel=0.09)
+    mb.box(31.2, 0.65, 9.8, x=0, y=1.22, z=0.8, mat="theme_stone", bevel=0.07)
 
-    # Twin imposing flanking bastion towers at x = +/- 4.8
-    for tx in (-4.8, 4.8):
-        mb.box(3.10, 1.10, 3.40, x=tx, y=0.95, z=0, mat="theme_stone_dark", bevel=0.06)
-        mb.box(2.74, 6.65, 3.04, x=tx, y=3.62, z=0, mat="theme_stone", bevel=0.05)
+    # Twin monumental inner bastion keeps at x = +/- 7.2
+    for tx in (-7.2, 7.2):
+        mb.box(4.65, 1.85, 5.10, x=tx, y=1.80, z=0, mat="theme_stone_dark", bevel=0.08)
+        mb.box(4.15, 10.20, 4.55, x=tx, y=6.20, z=0, mat="theme_stone", bevel=0.07)
         # Corner flying buttresses
-        for bx in (-1.38, 1.38):
-            for bz in (-1.52, 1.52):
-                mb.box(0.42, 6.20, 0.42, x=tx + bx, y=3.40, z=bz, mat="theme_stone_dark", bevel=0.04)
-        for by in (1.55, 3.20, 4.90):
-            mb.box(2.96, 0.24, 3.26, x=tx, y=by, z=0, mat="steel_dark", bevel=0.025)
-        mb.box(3.22, 0.40, 3.52, x=tx, y=7.02, z=0, mat="steel_dark", bevel=0.04)
-        # Battlements
+        for bx in (-2.05, 2.05):
+            for bz in (-2.25, 2.25):
+                mb.box(0.64, 9.60, 0.64, x=tx + bx, y=5.90, z=bz, mat="theme_stone_dark", bevel=0.05)
+        for by in (2.95, 5.45, 7.95, 10.10):
+            mb.box(4.50, 0.36, 4.90, x=tx, y=by, z=0, mat="steel_dark", bevel=0.03)
+        mb.box(4.90, 0.60, 5.30, x=tx, y=11.45, z=0, mat="steel_dark", bevel=0.05)
+        # Heavy battlements
         for ci in range(5):
-            cx_m = tx - 1.20 + ci * 0.60
-            mb.box(0.38, 0.62, 0.38, x=cx_m, y=7.50, z=-1.48, mat="theme_stone_dark", bevel=0.03)
-            mb.box(0.38, 0.62, 0.38, x=cx_m, y=7.50, z=1.48, mat="theme_stone_dark", bevel=0.03)
-        # Steep gothic tower spire
-        mb.cone(2.26, 2.20, segs=4, x=tx, y=8.72, z=0, mat="theme_roof", rot=(0, math.pi / 4, 0))
-        mb.sphere(0.24, 12, 8, x=tx, y=9.92, z=0, mat="gold")
-        # Glowing arrow slit & long war banner
-        mb.box(0.60, 1.08, 0.12, x=tx, y=5.65, z=-1.55, mat="theme_accent", bevel=0.02)
-        mb.box(0.38, 0.82, 0.06, x=tx, y=5.65, z=-1.60, mat="window")
-        mb.box(0.98, 2.65, 0.09, x=tx, y=2.92, z=-1.56, mat="theme_banner", bevel=0.012)
-        mb.cone(0.50, 0.72, segs=4, x=tx, y=1.24, z=-1.56, mat="theme_banner", rot=(math.pi, math.pi / 4, 0), scale=(1, 1, 0.22))
-        mb.ico(0.30, 1, x=tx, y=3.60, z=-1.64, mat="white_enamel", scale=(1, 1.15, 0.32))
+            cx_m = tx - 1.84 + ci * 0.92
+            mb.box(0.58, 0.92, 0.54, x=cx_m, y=12.18, z=-2.24, mat="theme_stone_dark", bevel=0.04)
+            mb.box(0.58, 0.92, 0.54, x=cx_m, y=12.18, z=2.24, mat="theme_stone_dark", bevel=0.04)
+        # Steep towering gothic spire + mast & pennant
+        mb.cone(3.45, 3.85, segs=4, x=tx, y=14.10, z=0, mat="theme_roof", rot=(0, math.pi / 4, 0))
+        mb.sphere(0.36, 12, 8, x=tx, y=16.12, z=0, mat="gold")
+        mb.cyl(0.055, 0.08, 1.80, segs=8, x=tx, y=17.05, z=0, mat="iron")
+        mb.box(0.08, 0.70, 1.75, x=tx, y=17.50, z=-0.85, mat="theme_banner", bevel=0.012)
+        # Tall glowing lancet windows & grand war banner
+        for wy in (5.20, 9.05):
+            mb.box(0.92, 1.65, 0.16, x=tx, y=wy, z=-2.30, mat="theme_accent", bevel=0.025)
+            mb.box(0.58, 1.25, 0.08, x=tx, y=wy, z=-2.37, mat="window")
+        mb.box(1.52, 4.05, 0.12, x=tx, y=4.60, z=-2.34, mat="theme_banner", bevel=0.015)
+        mb.cone(0.78, 1.12, segs=4, x=tx, y=2.02, z=-2.34, mat="theme_banner", rot=(math.pi, math.pi / 4, 0), scale=(1, 1, 0.22))
+        mb.ico(0.46, 1, x=tx, y=5.55, z=-2.46, mat="white_enamel", scale=(1, 1.15, 0.32))
         # Iron palisade spikes
-        for si in range(3):
-            mb.cone(0.16, 1.15, segs=8, x=tx - 0.62 + si * 0.62, y=0.64, z=-2.15, mat="iron_bright", rot=(-math.pi / 2.6, 0, 0))
-        # Cantilevered forward cannon bastion balcony
-        mb.box(1.80, 0.36, 1.62, x=tx, y=4.55, z=-1.98, mat="steel_dark", bevel=0.035)
-        mb.strut((tx - 0.6, 3.2, -1.5), (tx - 0.6, 4.45, -2.55), 0.12, 0.12, segs=6, mat="steel_dark")
-        mb.strut((tx + 0.6, 3.2, -1.5), (tx + 0.6, 4.45, -2.55), 0.12, 0.12, segs=6, mat="steel_dark")
+        for si in range(4):
+            mb.cone(0.24, 1.75, segs=8, x=tx - 1.35 + si * 0.90, y=1.12, z=-3.25, mat="iron_bright", rot=(-math.pi / 2.6, 0, 0))
+        # Cantilevered forward cannon bastion balcony (cannon sits at y ~ 8.1)
+        mb.box(2.75, 0.56, 2.55, x=tx, y=7.30, z=-3.05, mat="steel_dark", bevel=0.045)
+        mb.strut((tx - 0.92, 5.1, -2.25), (tx - 0.92, 7.15, -3.95), 0.19, 0.19, segs=6, mat="steel_dark")
+        mb.strut((tx + 0.92, 5.1, -2.25), (tx + 0.92, 7.15, -3.95), 0.19, 0.19, segs=6, mat="steel_dark")
 
-    # Towering central citadel keep (z = +2.5)
-    mb.box(5.6, 7.9, 3.4, x=0, y=4.35, z=2.5, mat="theme_stone_dark", bevel=0.06)
-    for by in (2.25, 4.45, 6.65):
-        mb.box(5.85, 0.28, 3.65, x=0, y=by, z=2.5, mat="steel_dark", bevel=0.03)
-    mb.box(6.15, 0.44, 3.95, x=0, y=8.42, z=2.5, mat="steel_dark", bevel=0.04)
-    for ki in range(7):
-        mb.box(0.44, 0.68, 0.44, x=-2.4 + ki * 0.8, y=8.94, z=0.82, mat="theme_stone_dark", bevel=0.03)
-        mb.box(0.44, 0.68, 0.44, x=-2.4 + ki * 0.8, y=8.94, z=4.18, mat="theme_stone_dark", bevel=0.03)
-    mb.cone(3.65, 3.45, segs=4, x=0, y=10.52, z=2.5, mat="steel_dark", rot=(0, math.pi / 4, 0))
-    mb.cyl(0.06, 0.08, 2.20, segs=8, x=0, y=12.75, z=2.5, mat="iron")
-    mb.sphere(0.28, 12, 8, x=0, y=12.25, z=2.5, mat="gold")
-    mb.box(0.09, 0.92, 2.25, x=0, y=13.25, z=1.38, mat="theme_banner", bevel=0.015)
+    # Sweeping fortified curtain wings + Outer Round Bastion Corner Towers (x = +/- 15.6)
+    for side in (-1, 1):
+        # Connecting curtain wall (x = 9.4..14.8)
+        mb.box(6.4, 6.20, 2.65, x=side * 11.8, y=4.25, z=0.45, mat="theme_stone", bevel=0.06)
+        mb.box(6.6, 0.40, 2.95, x=side * 11.8, y=7.48, z=0.45, mat="steel_dark", bevel=0.035)
+        for wi in range(5):
+            wx_m = side * (9.6 + wi * 1.15)
+            mb.box(0.54, 0.84, 0.48, x=wx_m, y=8.05, z=-0.82, mat="theme_stone_dark", bevel=0.03)
+            mb.box(0.54, 0.84, 0.48, x=wx_m, y=8.05, z=1.72, mat="theme_stone_dark", bevel=0.03)
+        # Outer round fortress tower at x = +/- 15.6
+        ox = side * 15.6
+        mb.cyl(2.45, 2.95, 1.85, segs=14, x=ox, y=1.65, z=0.45, mat="theme_stone_dark", bevel=0.06)
+        mb.cyl(2.20, 2.48, 8.60, segs=14, x=ox, y=6.60, z=0.45, mat="theme_stone", bevel=0.05)
+        mb.cyl(2.60, 2.40, 0.56, segs=14, x=ox, y=11.05, z=0.45, mat="steel_dark", bevel=0.04)
+        mb.cone(3.05, 4.10, segs=14, x=ox, y=13.35, z=0.45, mat="theme_roof")
+        mb.sphere(0.32, 12, 8, x=ox, y=15.52, z=0.45, mat="gold")
+        mb.cyl(0.05, 0.07, 1.65, segs=8, x=ox, y=16.35, z=0.45, mat="iron")
+        mb.box(0.07, 0.62, 1.45, x=ox, y=16.72, z=-0.25, mat="theme_banner", bevel=0.01)
+        mb.box(0.76, 1.35, 0.14, x=ox, y=7.90, z=-1.82, mat="theme_accent", bevel=0.02)
+        mb.box(0.48, 0.98, 0.08, x=ox, y=7.90, z=-1.88, mat="window")
+        mb.box(1.18, 3.05, 0.10, x=ox, y=4.45, z=-1.86, mat="theme_banner", bevel=0.012)
 
-    # Grand glowing Gothic rose window on keep face
-    mb.torus(0.76, 0.14, 24, 10, x=0, y=6.92, z=0.82, mat="steel_dark", rot=(math.pi / 2, 0, 0))
-    mb.torus(0.72, 0.05, 24, 8, x=0, y=6.92, z=0.74, mat="gold", rot=(math.pi / 2, 0, 0))
-    mb.cyl(0.74, 0.74, 0.06, segs=22, x=0, y=6.92, z=0.80, mat="window", rot=(math.pi / 2, 0, 0))
-    for ri in range(4):
-        mb.box(0.075, 1.44, 0.06, x=0, y=6.92, z=0.74, mat="steel_dark", rot=(0, 0, ri * math.pi / 4))
-    # Heavy mortar balcony
-    mb.box(2.15, 0.38, 1.72, x=0, y=4.95, z=0.55, mat="steel_dark", bevel=0.035)
+    # Colossal central citadel keep (z = +3.9, towering to y = 24.5!)
+    mb.box(9.4, 13.4, 6.0, x=0, y=7.70, z=3.9, mat="theme_stone_dark", bevel=0.09)
+    # 4 corner engaged turrets on the central keep
+    for kx in (-4.65, 4.65):
+        for kz in (1.05, 6.75):
+            mb.cyl(0.95, 1.15, 13.8, segs=10, x=kx, y=7.85, z=kz, mat="theme_stone", bevel=0.04)
+            mb.cone(1.22, 2.15, segs=10, x=kx, y=15.80, z=kz, mat="theme_roof")
+            mb.sphere(0.22, 10, 8, x=kx, y=16.95, z=kz, mat="gold")
+    for by in (3.60, 7.05, 10.50, 13.40):
+        mb.box(9.85, 0.44, 6.45, x=0, y=by, z=3.9, mat="steel_dark", bevel=0.04)
+    mb.box(10.35, 0.72, 6.95, x=0, y=14.62, z=3.9, mat="steel_dark", bevel=0.06)
+    for ki in range(9):
+        mb.box(0.66, 1.05, 0.62, x=-4.0 + ki * 1.0, y=15.46, z=0.82, mat="theme_stone_dark", bevel=0.04)
+        mb.box(0.66, 1.05, 0.62, x=-4.0 + ki * 1.0, y=15.46, z=6.98, mat="theme_stone_dark", bevel=0.04)
+    mb.cone(6.15, 6.10, segs=4, x=0, y=18.02, z=3.9, mat="steel_dark", rot=(0, math.pi / 4, 0))
+    mb.sphere(0.46, 14, 10, x=0, y=21.15, z=3.9, mat="gold")
+    mb.cyl(0.09, 0.13, 3.60, segs=8, x=0, y=22.95, z=3.9, mat="iron")
+    mb.box(0.14, 1.45, 3.70, x=0, y=23.75, z=2.05, mat="theme_banner", bevel=0.02)
 
-    # Iron-bound fortress portcullis gate across road
-    for gy in (2.50, 1.35):
+    # Grand glowing Gothic rose window on central keep face (y = 11.4)
+    mb.torus(1.38, 0.24, 28, 12, x=0, y=11.45, z=0.88, mat="steel_dark", rot=(math.pi / 2, 0, 0))
+    mb.torus(1.30, 0.08, 28, 8, x=0, y=11.45, z=0.76, mat="gold", rot=(math.pi / 2, 0, 0))
+    mb.cyl(1.32, 1.32, 0.08, segs=24, x=0, y=11.45, z=0.86, mat="window", rot=(math.pi / 2, 0, 0))
+    for ri in range(6):
+        mb.box(0.11, 2.60, 0.08, x=0, y=11.45, z=0.76, mat="steel_dark", rot=(0, 0, ri * math.pi / 6))
+    # Heavy elevated mortar bastion balcony (mortar sits at y ~ 9.2)
+    mb.box(3.60, 0.62, 2.85, x=0, y=8.35, z=0.45, mat="steel_dark", bevel=0.05)
+
+    # Overhead fortified stone gatehouse bridge connecting inner towers (y = 5.9)
+    mb.box(10.6, 1.35, 2.80, x=0, y=5.95, z=-0.65, mat="theme_stone", bevel=0.06)
+    mb.box(10.8, 0.34, 3.10, x=0, y=6.72, z=-0.65, mat="steel_dark", bevel=0.035)
+    for bi in range(8):
+        mb.box(0.56, 0.76, 0.46, x=-4.2 + bi * 1.2, y=7.24, z=-1.98, mat="theme_stone_dark", bevel=0.03)
+
+    # Colossal iron-bound fortress portcullis gate across road
+    for gy in (4.10, 2.55, 1.35):
         for bi in range(8):
-            mb.box(0.90, 0.52, 0.34, x=-3.15 + bi * 0.90, y=gy, z=-0.55,
-                   mat="white_enamel" if bi % 2 else "theme_accent", bevel=0.025)
-    for vx in (-2.9, -1.45, 0.0, 1.45, 2.9):
-        mb.box(0.38, 3.38, 0.42, x=vx, y=1.88, z=-0.48, mat="steel_dark", bevel=0.03)
-        mb.cone(0.24, 0.74, segs=8, x=vx, y=3.92, z=-0.48, mat="iron_bright")
-    mb.box(6.9, 0.30, 0.24, x=0, y=1.92, z=-0.28, mat="steel_dark", rot=(0, 0, 0.20), bevel=0.02)
-    mb.box(6.9, 0.30, 0.24, x=0, y=1.92, z=-0.28, mat="steel_dark", rot=(0, 0, -0.20), bevel=0.02)
-    # Crest emblem shield
-    mb.cyl(0.98, 0.98, 0.18, segs=22, x=0, y=2.50, z=-0.85, mat="theme_accent", rot=(math.pi / 2, 0, 0), bevel=0.025)
-    mb.cyl(0.68, 0.68, 0.22, segs=22, x=0, y=2.50, z=-0.88, mat="white_enamel", rot=(math.pi / 2, 0, 0))
-    mb.box(0.22, 0.96, 0.12, x=0, y=2.50, z=-1.02, mat="theme_accent", bevel=0.015)
-    mb.box(0.70, 0.22, 0.12, x=0, y=2.50, z=-1.02, mat="theme_accent", bevel=0.015)
-    # Sandbag fortifications & heavy barrels
-    for sbi in range(9):
-        mb.ico(0.50, 1, x=-4.0 + sbi * 1.0, y=0.45, z=-2.35, mat="sandbag", scale=(1.25, 0.62, 0.92))
+            mb.box(1.32, 0.66, 0.44, x=-4.62 + bi * 1.32, y=gy, z=-0.75,
+                   mat="white_enamel" if bi % 2 else "theme_accent", bevel=0.03)
+    for vx in (-4.4, -2.64, -0.88, 0.88, 2.64, 4.4):
+        mb.box(0.46, 4.95, 0.52, x=vx, y=2.75, z=-0.66, mat="steel_dark", bevel=0.035)
+        mb.cone(0.30, 0.92, segs=8, x=vx, y=5.55, z=-0.66, mat="iron_bright")
+    mb.box(10.2, 0.38, 0.30, x=0, y=2.85, z=-0.42, mat="steel_dark", rot=(0, 0, 0.22), bevel=0.025)
+    mb.box(10.2, 0.38, 0.30, x=0, y=2.85, z=-0.42, mat="steel_dark", rot=(0, 0, -0.22), bevel=0.025)
+    # Colossal crest emblem shield
+    mb.cyl(1.48, 1.48, 0.26, segs=24, x=0, y=3.35, z=-1.18, mat="theme_accent", rot=(math.pi / 2, 0, 0), bevel=0.03)
+    mb.cyl(1.04, 1.04, 0.30, segs=24, x=0, y=3.35, z=-1.24, mat="white_enamel", rot=(math.pi / 2, 0, 0))
+    mb.box(0.32, 1.44, 0.16, x=0, y=3.35, z=-1.44, mat="theme_accent", bevel=0.02)
+    mb.box(1.06, 0.32, 0.16, x=0, y=3.35, z=-1.44, mat="theme_accent", bevel=0.02)
+    # Layered sandbag fortifications & heavy barrels
+    for sbi in range(11):
+        mb.ico(0.62, 1, x=-5.5 + sbi * 1.1, y=0.58, z=-3.45, mat="sandbag", scale=(1.25, 0.62, 0.92))
         if sbi % 2 == 0:
-            mb.ico(0.44, 1, x=-4.0 + sbi * 1.0, y=0.95, z=-2.30, mat="sandbag", scale=(1.20, 0.60, 0.88))
-    for bpx, bpz in ((-6.3, 0.8), (6.3, 0.8), (6.3, -1.2), (-6.3, -1.2)):
-        mb.cyl(0.46, 0.52, 1.06, segs=12, x=bpx, y=0.53, z=bpz, mat="timber", bevel=0.025)
-        mb.torus(0.52, 0.04, 14, 6, x=bpx, y=0.80, z=bpz, mat="steel_dark")
+            mb.ico(0.54, 1, x=-5.5 + sbi * 1.1, y=1.18, z=-3.38, mat="sandbag", scale=(1.20, 0.60, 0.88))
+    for bpx, bpz in ((-9.8, 1.4), (9.8, 1.4), (9.8, -1.8), (-9.8, -1.8)):
+        mb.cyl(0.58, 0.66, 1.32, segs=12, x=bpx, y=0.66, z=bpz, mat="timber", bevel=0.03)
+        mb.torus(0.66, 0.05, 14, 6, x=bpx, y=1.00, z=bpz, mat="steel_dark")
 
     mb.finalize()
     export_glb("enemy_boss.glb")
@@ -1352,12 +1441,191 @@ def generate_nature_props():
         f.smooth = False
     rk.finalize()
 
-    # 10c. upgraded stylized pine tree (for instancing/hero trees)
-    pt = MeshBuilder("pine_tree", pal)
-    pt.cyl(0.16, 0.34, 1.65, segs=8, y=0.82, mat="bark")
-    for ti, (ty, tr, th) in enumerate(((1.55, 1.55, 1.65), (2.45, 1.26, 1.55), (3.25, 0.95, 1.40), (3.95, 0.62, 1.15))):
-        pt.cone(tr, th, segs=9, y=ty + th * 0.45, mat="foliage_pine", rot=(0, ti * 0.45, 0))
-    pt.finalize()
+    # 10c. Sculpted layered conifer pine tree (seasonal-tintable via theme_main & theme_accent)
+    def build_pine(node_name, with_snow=False):
+        pt = MeshBuilder(node_name, pal)
+        # Flared gnarled trunk with buttress roots
+        pt.cyl(0.18, 0.36, 1.55, segs=8, y=0.78, mat="bark")
+        for ri in range(4):
+            ra = ri * math.pi / 2 + 0.35
+            pt.strut((math.cos(ra) * 0.44, 0.02, math.sin(ra) * 0.44), (math.cos(ra) * 0.16, 0.45, math.sin(ra) * 0.16), 0.12, 0.08, segs=6, mat="bark")
+        # 5 lush staggered bough tiers with sub-bough skirts
+        tiers = [
+            (1.55, 1.72, 1.85, "theme_main", 0.0),
+            (2.42, 1.44, 1.72, "theme_accent", 0.38),
+            (3.26, 1.15, 1.56, "theme_main", 0.72),
+            (4.02, 0.84, 1.38, "theme_accent", 1.10),
+            (4.68, 0.50, 1.10, "theme_main", 1.48),
+        ]
+        for ty, tr, th, mat_k, ry in tiers:
+            pt.cone(tr, th, segs=9, y=ty + th * 0.42, mat=mat_k, rot=(0, ry, 0))
+            # Secondary offset bough ring for richer silhouette
+            pt.cone(tr * 0.86, th * 0.72, segs=7, y=ty + th * 0.56, mat="theme_accent" if mat_k == "theme_main" else "theme_main", rot=(0.04, ry + 0.35, -0.03))
+            if with_snow:
+                pt.cone(tr * 0.76, th * 0.48, segs=9, y=ty + th * 0.64, mat="white_enamel", rot=(0, ry, 0))
+        pt.cone(0.22, 0.58, segs=7, y=5.55, mat="white_enamel" if with_snow else "theme_accent")
+        pt.finalize()
+
+    build_pine("pine_tree", with_snow=False)
+    build_pine("pine_tree_snow", with_snow=True)
+
+    # 10d. Sculpted broadleaf / cherry / autumn tree (theme_main & theme_accent canopy)
+    bt = MeshBuilder("broadleaf_tree", pal)
+    # Tapered organic trunk + root flares
+    bt.cyl(0.22, 0.40, 1.65, segs=9, y=0.82, mat="bark", rot=(0.03, 0, -0.04))
+    bt.cyl(0.16, 0.24, 0.95, segs=8, x=0.06, y=1.95, z=-0.04, mat="bark", rot=(-0.05, 0, 0.06))
+    for ri in range(4):
+        ra = ri * math.pi / 2 + 0.2
+        bt.strut((math.cos(ra) * 0.52, 0.02, math.sin(ra) * 0.52), (math.cos(ra) * 0.18, 0.52, math.sin(ra) * 0.18), 0.14, 0.09, segs=6, mat="bark")
+    # 4 spreading limbs
+    limbs = [
+        ((0.0, 1.75, 0.0), (0.95, 2.65, 0.55)),
+        ((0.0, 1.85, 0.0), (-0.98, 2.75, 0.42)),
+        ((0.0, 1.95, 0.0), (0.35, 2.95, -0.92)),
+        ((0.0, 2.05, 0.0), (-0.52, 2.85, -0.78)),
+    ]
+    for p0, p1 in limbs:
+        bt.strut(p0, p1, 0.13, 0.075, segs=7, mat="bark")
+    # Lush multi-clustered faceted foliage crown (11 organic lobes)
+    crown = [
+        (0.0, 3.45, 0.0, 1.28, (1.12, 0.88, 1.08), "theme_main"),
+        (1.02, 2.85, 0.56, 0.96, (1.06, 0.84, 1.02), "theme_accent"),
+        (-1.05, 2.95, 0.44, 0.94, (1.04, 0.86, 1.04), "theme_main"),
+        (0.40, 3.15, -0.96, 0.92, (1.08, 0.84, 1.0), "theme_accent"),
+        (-0.56, 3.05, -0.82, 0.88, (1.02, 0.85, 1.06), "theme_main"),
+        (0.05, 4.18, -0.18, 0.86, (1.05, 0.82, 1.02), "theme_accent"),
+        (0.74, 3.72, -0.45, 0.78, (1.0, 0.84, 1.0), "theme_main"),
+        (-0.72, 3.68, -0.30, 0.76, (1.04, 0.82, 1.0), "theme_accent"),
+        (0.55, 3.52, 0.82, 0.76, (1.0, 0.84, 0.98), "theme_main"),
+        (-0.48, 3.45, 0.86, 0.74, (1.02, 0.82, 1.0), "theme_accent"),
+        (0.0, 2.68, 0.98, 0.72, (1.06, 0.80, 0.96), "theme_main"),
+    ]
+    for cx, cy, cz, cr, sc, mk in crown:
+        bt.ico(cr, 1, x=cx, y=cy, z=cz, mat=mk, scale=sc)
+    bt.finalize()
+
+    # 10e. Sculpted curved desert palm tree
+    pm = MeshBuilder("palm_tree", pal)
+    segs_p = 7
+    px_prev, py_prev = 0.0, 0.0
+    for si in range(segs_p):
+        t0 = si / segs_p
+        t1 = (si + 1) / segs_p
+        px1 = math.sin(t1 * 1.15) * 0.72
+        py1 = t1 * 4.55
+        r0 = 0.28 * (1.0 - t0 * 0.42)
+        r1 = 0.28 * (1.0 - t1 * 0.42)
+        pm.strut((px_prev, py_prev, 0), (px1, py1, 0), r0, r1, segs=8, mat="bark")
+        pm.torus(r1 * 1.08, 0.035, 10, 5, x=px1, y=py1, z=0, mat="plank_b")
+        px_prev, py_prev = px1, py1
+    # Coconuts nestled under crown
+    for ci in range(3):
+        ca = ci * 2.1
+        pm.ico(0.18, 1, x=px_prev + math.cos(ca) * 0.22, y=py_prev - 0.16, z=math.sin(ca) * 0.22, mat="timber_dark")
+    # 8 Arching sculpted palm fronds
+    for fi in range(8):
+        fa = fi * math.pi * 2 / 8 + (0.2 if fi % 2 else 0)
+        fmat = "theme_main" if fi % 2 == 0 else "theme_accent"
+        ca, sa = math.cos(fa), math.sin(fa)
+        # Inner frond blade rising, outer drooping
+        for k, (dist, dy, pitch, fw, fl) in enumerate(((0.75, 0.22, -0.30, 0.42, 1.35), (1.75, 0.05, 0.28, 0.34, 1.30), (2.55, -0.58, 0.85, 0.20, 0.95))):
+            pm.box(fw, 0.07, fl, x=px_prev + ca * dist, y=py_prev + dy, z=sa * dist, mat=fmat, rot=(pitch, math.atan2(ca, sa), 0), bevel=0.015)
+    pm.finalize()
+
+    # 10f. Half-Timbered Storybook Cottage (cottage_a: theme_stone walls, theme_roof roof, theme_accent shutters)
+    c1 = MeshBuilder("cottage_a", pal)
+    # Beveled stone plinth + stone corner quoins + front steps
+    c1.box(4.10, 0.56, 3.65, x=0, y=0.28, z=0, mat="stone_plinth", bevel=0.05)
+    c1.box(1.26, 0.22, 0.72, x=0, y=0.11, z=2.08, mat="stone_plinth", bevel=0.03)
+    # Main plaster walls
+    c1.box(3.75, 2.35, 3.30, x=0, y=1.70, z=0, mat="theme_stone", bevel=0.04)
+    # Half-timber corner posts, horizontal belt beams, and decorative diagonal braces
+    for tx in (-1.88, 0.0, 1.88):
+        for tz in (-1.65, 1.65):
+            if tx == 0.0 and tz > 0:
+                continue
+            c1.box(0.18, 2.38, 0.18, x=tx, y=1.70, z=tz, mat="timber", bevel=0.015)
+    for ty in (0.62, 1.72, 2.82):
+        c1.box(3.86, 0.15, 3.40, x=0, y=ty, z=0, mat="timber", bevel=0.015)
+    # Gable triangle walls (front +Z and back -Z)
+    for gz in (-1.62, 1.62):
+        for gi in range(6):
+            gw = 3.65 * (1.0 - gi / 6.2)
+            c1.box(gw, 0.30, 0.18, x=0, y=2.98 + gi * 0.26, z=gz, mat="theme_stone", bevel=0.015)
+        c1.box(0.14, 1.48, 0.22, x=0, y=3.62, z=gz, mat="timber", bevel=0.01)
+    # Steep overhanging pitched shingle roof slopes (left & right) + ridge cap
+    c1.box(2.75, 0.18, 4.15, x=-1.10, y=3.74, z=0, mat="theme_roof", rot=(0, 0, 0.64), bevel=0.03)
+    c1.box(2.75, 0.18, 4.15, x=1.10, y=3.74, z=0, mat="theme_roof", rot=(0, 0, -0.64), bevel=0.03)
+    c1.box(0.32, 0.26, 4.25, x=0, y=4.68, z=0, mat="timber_dark", bevel=0.025)
+    # Projecting roof dormer on right slope
+    c1.box(1.05, 0.92, 1.05, x=1.08, y=3.72, z=0.45, mat="theme_stone", bevel=0.03)
+    c1.box(0.76, 0.12, 1.24, x=1.08, y=4.34, z=0.45, mat="theme_roof", rot=(0, 0, -0.52), bevel=0.02)
+    c1.box(0.48, 0.56, 0.08, x=1.62, y=3.72, z=0.45, mat="window", rot=(0, math.pi / 2, 0))
+    # Tall stone chimney stack + brick cap + terracotta chimney pot
+    c1.box(0.66, 2.25, 0.66, x=-1.15, y=4.15, z=-0.65, mat="stone_plinth", bevel=0.04)
+    c1.box(0.84, 0.20, 0.84, x=-1.15, y=5.32, z=-0.65, mat="terra_dark", bevel=0.025)
+    c1.cyl(0.18, 0.22, 0.42, segs=10, x=-1.15, y=5.60, z=-0.65, mat="terra", bevel=0.02)
+    # Recessed timber front door + porch awning + glowing doorway lantern
+    c1.box(0.88, 1.56, 0.16, x=0, y=1.34, z=1.66, mat="timber_dark", bevel=0.02)
+    c1.box(0.72, 1.42, 0.12, x=0, y=1.32, z=1.70, mat="plank_b", bevel=0.02)
+    c1.sphere(0.06, 8, 6, x=0.24, y=1.28, z=1.78, mat="gold")
+    c1.box(1.38, 0.14, 0.85, x=0, y=2.24, z=2.04, mat="theme_roof", rot=(0.24, 0, 0), bevel=0.02)
+    c1.strut((-0.58, 1.78, 1.68), (-0.58, 2.16, 2.34), 0.055, 0.055, segs=6, mat="timber")
+    c1.strut((0.58, 1.78, 1.68), (0.58, 2.16, 2.34), 0.055, 0.055, segs=6, mat="timber")
+    c1.box(0.18, 0.24, 0.18, x=0.58, y=2.02, z=1.82, mat="lantern", bevel=0.015)
+    # Shuttered glowing mullioned windows + flower boxes (front & sides)
+    for wx in (-1.18, 1.18):
+        c1.box(0.78, 0.88, 0.10, x=wx, y=1.72, z=1.66, mat="cream", bevel=0.015)
+        c1.box(0.60, 0.70, 0.08, x=wx, y=1.72, z=1.70, mat="window")
+        c1.box(0.055, 0.72, 0.06, x=wx, y=1.72, z=1.74, mat="timber")
+        c1.box(0.62, 0.055, 0.06, x=wx, y=1.72, z=1.74, mat="timber")
+        for sd in (-1, 1):
+            c1.box(0.22, 0.82, 0.06, x=wx + sd * 0.48, y=1.72, z=1.68, mat="theme_accent", bevel=0.01)
+        # Flower box under front windows
+        c1.box(0.92, 0.26, 0.34, x=wx, y=1.18, z=1.82, mat="plank_b", bevel=0.02)
+        for fi in range(3):
+            c1.ico(0.13, 1, x=wx - 0.24 + fi * 0.24, y=1.38, z=1.84, mat="flower_pink" if fi % 2 else "leaf")
+    for sx in (-1.90, 1.90):
+        c1.box(0.10, 0.86, 0.78, x=sx, y=1.72, z=0, mat="cream", bevel=0.015)
+        c1.box(0.08, 0.68, 0.60, x=sx + (0.03 if sx > 0 else -0.03), y=1.72, z=0, mat="window")
+    c1.finalize()
+
+    # 10g. Two-Story Medieval Manor Cottage (cottage_b: stone lower + timber-jetty upper)
+    c2 = MeshBuilder("cottage_b", pal)
+    # Stone ground floor + heavy base plinth
+    c2.box(4.25, 0.50, 3.85, x=0, y=0.25, z=0, mat="stone_plinth", bevel=0.05)
+    c2.box(3.80, 2.05, 3.40, x=0, y=1.50, z=0, mat="stone_plinth", bevel=0.04)
+    # Cantilevered overhanging upper timber-framed story (jetty)
+    c2.box(4.30, 0.24, 3.90, x=0, y=2.62, z=0, mat="timber_dark", bevel=0.025)
+    c2.box(4.22, 2.05, 3.82, x=0, y=3.74, z=0, mat="theme_stone", bevel=0.04)
+    for tx in (-2.10, -0.72, 0.72, 2.10):
+        for tz in (-1.90, 1.90):
+            c2.box(0.16, 2.08, 0.16, x=tx, y=3.74, z=tz, mat="timber", bevel=0.012)
+    for ty in (2.82, 3.74, 4.72):
+        c2.box(4.32, 0.14, 3.92, x=0, y=ty, z=0, mat="timber", bevel=0.012)
+    # Steep hipped/pitched roof + decorative ridge crest & gilded finial
+    c2.cone(3.55, 2.65, segs=4, x=0, y=6.08, z=0, mat="theme_roof", rot=(0, math.pi / 4, 0), scale=(1.08, 1.0, 0.98))
+    c2.sphere(0.18, 10, 8, x=0, y=7.46, z=0, mat="gold")
+    # Tall side stone chimney
+    c2.box(0.74, 4.80, 0.74, x=2.05, y=3.65, z=-0.75, mat="stone_plinth", bevel=0.04)
+    c2.box(0.92, 0.22, 0.92, x=2.05, y=6.12, z=-0.75, mat="terra_dark", bevel=0.025)
+    c2.cyl(0.18, 0.22, 0.40, segs=10, x=2.05, y=6.42, z=-0.75, mat="terra", bevel=0.02)
+    # Arched front door & stoop
+    c2.box(1.36, 0.24, 0.80, x=0, y=0.12, z=2.05, mat="stone_plinth", bevel=0.03)
+    c2.box(0.92, 1.62, 0.18, x=0, y=1.32, z=1.72, mat="timber_dark", bevel=0.02)
+    c2.box(0.76, 1.46, 0.12, x=0, y=1.30, z=1.78, mat="plank_a", bevel=0.02)
+    c2.box(0.20, 0.26, 0.20, x=-0.65, y=2.05, z=1.88, mat="lantern", bevel=0.015)
+    # Glowing upper & lower windows
+    for wx in (-1.28, 1.28):
+        c2.box(0.72, 0.80, 0.10, x=wx, y=1.55, z=1.72, mat="cream", bevel=0.015)
+        c2.box(0.54, 0.62, 0.08, x=wx, y=1.55, z=1.76, mat="window")
+        c2.box(0.84, 0.92, 0.10, x=wx, y=3.74, z=1.92, mat="cream", bevel=0.015)
+        c2.box(0.66, 0.74, 0.08, x=wx, y=3.74, z=1.96, mat="window")
+        for sd in (-1, 1):
+            c2.box(0.22, 0.84, 0.06, x=wx + sd * 0.52, y=3.74, z=1.94, mat="theme_accent", bevel=0.01)
+    c2.box(0.84, 0.92, 0.10, x=0, y=3.74, z=1.92, mat="cream", bevel=0.015)
+    c2.box(0.66, 0.74, 0.08, x=0, y=3.74, z=1.96, mat="window")
+    c2.finalize()
 
     export_glb("nature_props.glb")
 

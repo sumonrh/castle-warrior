@@ -21,13 +21,63 @@
   #scene { position: fixed; inset: 0; touch-action: none; }
   #scene canvas { display: block; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  #hud {
-    position: fixed; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 10px;
-    width: 184px; padding: 6px 9px 7px; border-radius: 14px;
-    background: rgba(255,251,240,.13); border: 1px solid rgba(255,255,255,.30);
-    box-shadow: 0 2px 10px rgba(70,42,18,.06); color: #4a2e18;
-    backdrop-filter: blur(6px) saturate(1.15); -webkit-backdrop-filter: blur(6px) saturate(1.15);
+  #hud, #hudRight {
+    position: fixed; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 10px);
+    width: 196px; padding: 7px 10px 8px; border-radius: 14px;
+    background: rgba(255,251,240,.18); border: 1px solid rgba(255,255,255,.34);
+    box-shadow: 0 2px 12px rgba(70,42,18,.08); color: #4a2e18;
+    backdrop-filter: blur(7px) saturate(1.15); -webkit-backdrop-filter: blur(7px) saturate(1.15);
     text-shadow: 0 1px 0 rgba(255,255,255,.7), 0 0 8px rgba(255,248,230,.85);
+  }
+  #hud { left: 10px; }
+  #hudRight { right: 10px; width: 214px; }
+  #hudRight .hud-tools { display: flex; gap: 4px; margin-bottom: 5px; }
+  #hudRight .hud-tools button {
+    flex: 1; height: 22px; padding: 0 5px; border-radius: 8px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.6); background: rgba(255,251,240,.52); color: #4a2e18;
+    font: inherit; font-size: 9.5px; font-weight: 950; letter-spacing: .05em; white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(70,42,18,.1); text-shadow: none;
+  }
+  #hudRight .hud-tools button:hover { background: rgba(255,251,240,.82); }
+  #hudRight .hud-tools button.off { opacity: .6; }
+  #settingsBtn { flex: 0 0 auto !important; padding: 0 7px !important; }
+  #camToast {
+    position: fixed; z-index: 9; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 50%;
+    transform: translateX(-50%) translateY(-8px); padding: 6px 15px; border-radius: 999px;
+    background: rgba(45,28,18,.82); color: #fff8ea; border: 1px solid rgba(255,248,230,.45);
+    font-size: 12px; font-weight: 900; letter-spacing: .06em; pointer-events: none;
+    opacity: 0; transition: opacity .2s ease, transform .2s ease; white-space: nowrap;
+  }
+  #camToast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  body.hide-touch-ui .controls, body.hide-touch-ui .weapons { display: none !important; }
+  .settings-list { display: flex; flex-direction: column; gap: 9px; margin: 6px 0 16px; text-align: left; }
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 9px 12px; border-radius: 14px; background: rgba(255,246,224,.88);
+    border: 1.5px solid rgba(150,96,48,.28);
+  }
+  .setting-row .s-label { font-size: 13.5px; font-weight: 900; color: #4a2e18; }
+  .setting-row .s-sub { display: block; font-size: 11px; font-weight: 700; color: #7c5838; }
+  .setting-row select {
+    padding: 6px 10px; border-radius: 10px; border: 1.5px solid rgba(150,96,48,.45);
+    background: #fffdf6; color: #4a2e18; font: inherit; font-size: 12.5px; font-weight: 850; cursor: pointer;
+  }
+  .setting-row input[type="range"] { width: 122px; accent-color: #d96b20; cursor: pointer; }
+  .seg-group { display: flex; gap: 4px; }
+  .overlay button.seg-btn {
+    padding: 5px 10px; border-radius: 9px; font-size: 11.5px; font-weight: 900;
+    background: rgba(255,251,240,.88); color: #6e4a2b; border: 1.5px solid rgba(150,96,48,.38);
+    box-shadow: none;
+  }
+  .overlay button.seg-btn.active {
+    background: linear-gradient(160deg,#f28c28,#c94f1e); color: #fff8ea; border-color: #b84418;
+  }
+  .overlay button.toggle-btn {
+    min-width: 64px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 950;
+    background: rgba(120,90,65,.2); color: #5c3a20; border: 1.5px solid rgba(150,96,48,.35); box-shadow: none;
+  }
+  .overlay button.toggle-btn.on {
+    background: linear-gradient(160deg,#3ca660,#267a44); color: #fff8ea; border-color: #1f6638;
   }
   #hud .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   #hud .title { font-size: 11px; font-weight: 900; letter-spacing: .1em; white-space: nowrap; }
@@ -84,7 +134,7 @@
   #resetSaveBtn svg { width: 11px; height: 11px; display: block; }
   #stageLine .season { margin-right: auto; }
   #saveIndicator {
-    position: fixed; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 47px); right: 10px;
+    position: fixed; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 148px); right: 10px;
     padding: 4px 10px; border-radius: 999px; pointer-events: none;
     border: 1px solid rgba(255,255,255,.5); background: rgba(255,251,240,.55); color: #5c3a20;
     font-size: 10.5px; font-weight: 950; letter-spacing: .08em;
@@ -121,14 +171,7 @@
   #forwardBtn { background: linear-gradient(160deg, rgba(214,240,190,.96), rgba(150,205,110,.96)); color: #33551f; border-color: rgba(90,140,60,.55); }
   #backBtn { background: linear-gradient(160deg, rgba(255,246,224,.96), rgba(242,214,168,.96)); }
   #jumpBtn { width: 118px; height: 52px; background: linear-gradient(160deg, rgba(190,235,228,.96), rgba(110,195,190,.96)); color: #174f4a; border-color: rgba(50,130,125,.55); font-size: 15px; font-weight: 950; letter-spacing: .14em; }
-  #soundBtn {
-    position: fixed; z-index: 8; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 10px;
-    padding: 7px 13px; border-radius: 999px; cursor: pointer;
-    border: 1px solid rgba(255,255,255,.55); background: rgba(255,251,240,.55); color: #5c3a20;
-    font: inherit; font-size: 11.5px; font-weight: 950; letter-spacing: .1em;
-    box-shadow: 0 2px 10px rgba(70,42,18,.12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  }
-  #soundBtn.off { opacity: .62; }
+  /* #soundBtn now lives inside #hudRight .hud-tools */
   #stageProgress { height: 6px; margin: 4px 0 1px; border-radius: 999px; overflow: hidden; background: rgba(60,38,18,.25); border: 1px solid rgba(255,255,255,.45); }
   #stageProgressFill { height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg,#f28c28,#e03a2e); transition: width .2s linear; }
   .controls button.pressed { background: #f2b25c; color: #5c3410; transform: translateY(1px); }
@@ -282,7 +325,9 @@
     background: #fff3f0; color: #8a2a1a; border: 1px solid #e0a090; border-radius: 12px; padding: 12px 16px; font-size: 14px;
   }
   @media (max-width: 640px) {
-    #hud { width: 172px; padding: 6px 9px 7px; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; }
+    #hud { width: 162px; padding: 6px 8px 7px; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; }
+    #hudRight { width: 174px; padding: 6px 8px 7px; top: calc(env(safe-area-inset-top, 0px) + 8px); right: 8px; }
+    #hudRight .hud-tools button { font-size: 8.5px; padding: 0 3px; height: 20px; }
     #castleHpText { font-size: 14px; }
     #hud .title { font-size: 10.5px; letter-spacing: .06em; }
     #hudMeta { font-size: 11px; gap: 6px; }
@@ -298,8 +343,7 @@
     .controls button.walk { width: 98px; height: 60px; border-radius: 16px; }
     .controls button.walk .walk-arrow { font-size: 18px; }
     .controls button.walk .walk-label { font-size: 13px; }
-    #soundBtn { top: calc(env(safe-area-inset-top, 0px) + 8px); right: 8px; padding: 6px 10px; font-size: 10.5px; }
-    #saveIndicator { top: calc(env(safe-area-inset-top, 0px) + 42px); right: 8px; }
+    #saveIndicator { top: calc(env(safe-area-inset-top, 0px) + 138px); right: 8px; }
     .overlay.wide { padding: 12px; }
     .overlay.wide .card { padding: 14px 12px 12px; }
     .overlay.wide h2 { font-size: 26px; margin-bottom: 4px; }
@@ -341,6 +385,14 @@
     <button type="button" data-diff="veteran" title="Veteran difficulty (+30% enemy HP &amp; fire, +35% score)">Veteran</button>
     <button type="button" data-diff="warlord" title="Warlord difficulty (+65% enemy HP &amp; fire, +75% score)">Warlord</button>
   </div>
+  <div id="status" class="visually-hidden">Stage 1, Spring</div>
+</div>
+<div id="hudRight" aria-live="polite">
+  <div class="hud-tools">
+    <button type="button" id="camBtn" title="Switch camera view (press C)">CAM: 3P</button>
+    <button type="button" id="soundBtn" aria-pressed="true" title="Toggle sound effects">SFX ON</button>
+    <button type="button" id="settingsBtn" aria-label="Open game settings" title="Game Settings (press O)">&#9881;</button>
+  </div>
   <div id="hudMeta">
     <span title="Score">&#9733; <b id="scoreText">0</b></span>
     <span title="Enemies destroyed this stage">&#10005; <b id="destroyedText">0/7</b></span>
@@ -350,10 +402,9 @@
   <div id="hudMeta2"><span id="streakText" title="Kill streak multiplier">&#9733; x1.0</span><span id="pursuerText" title="Seasonal pursuer distance">Flood —</span><span id="legText" title="Castle leg condition">Legs 100%</span></div>
   <div id="stageProgress" aria-hidden="true"><div id="stageProgressFill"></div></div>
   <button type="button" id="upgradeBtn" aria-label="Open the weapon workshop to spend coins on machine guns, gatling guns, rocket launchers, guided rockets, and armor">&#9650; UPGRADES</button>
-  <div id="status" class="visually-hidden">Stage 1, Spring</div>
 </div>
+<div id="camToast" aria-hidden="true">Camera: 3rd Person · Medium</div>
 <div id="blocked">Road blocked — destroy the checkpost!</div>
-<button type="button" id="soundBtn" aria-pressed="true" title="Toggle sound effects">SOUND ON</button>
 <div id="saveIndicator" aria-hidden="true">&#10003; Saved</div>
 <div id="stageBanner" aria-hidden="true">
   <div class="kicker" id="bannerKicker">STAGE 1 / 5</div>
@@ -468,6 +519,52 @@
     <div class="btnrow">
       <button type="button" id="applyDiffBtn">Apply &amp; Restart Stage</button>
       <button type="button" class="secondary" id="cancelDiffBtn">Keep Playing</button>
+    </div>
+  </div>
+</div>
+<div id="settingsModal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+  <div class="card" style="max-width:460px">
+    <div class="kicker">PREFERENCES</div>
+    <h2 id="settingsModalTitle">Game Settings</h2>
+    <div class="settings-list">
+      <div class="setting-row">
+        <div><span class="s-label">Graphics Quality</span><span class="s-sub">Shadows &amp; render resolution</span></div>
+        <div class="seg-group" id="settingQualityGroup">
+          <button type="button" class="seg-btn" data-q="low">Low</button>
+          <button type="button" class="seg-btn" data-q="medium">Med</button>
+          <button type="button" class="seg-btn active" data-q="high">High</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div><span class="s-label">Camera View</span><span class="s-sub">Press C in-game to cycle</span></div>
+        <select id="settingCamMode" aria-label="Camera View">
+          <option value="medium">3rd Person · Medium</option>
+          <option value="close">3rd Person · Close</option>
+          <option value="far">3rd Person · Far</option>
+          <option value="fp">1st Person</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <div><span class="s-label">Camera Shake</span><span class="s-sub">Explosion &amp; cannon recoil</span></div>
+        <button type="button" class="toggle-btn on" id="settingShakeBtn">ON</button>
+      </div>
+      <div class="setting-row">
+        <div><span class="s-label">Sound Effects</span><span class="s-sub">Master audio mute</span></div>
+        <button type="button" class="toggle-btn on" id="settingSoundBtn">ON</button>
+      </div>
+      <div class="setting-row">
+        <div><span class="s-label">Master Volume</span><span class="s-sub" id="settingVolLabel">100%</span></div>
+        <input type="range" id="settingVolRange" min="0" max="100" step="5" value="100" aria-label="Master Volume" />
+      </div>
+      <div class="setting-row">
+        <div><span class="s-label">On-Screen Controls</span><span class="s-sub">Walk, jump &amp; fire buttons</span></div>
+        <button type="button" class="toggle-btn on" id="settingTouchBtn">SHOW</button>
+      </div>
+    </div>
+    <div class="btnrow">
+      <button type="button" id="closeSettingsBtn">Done</button>
+      <button type="button" class="secondary" id="settingsDiffBtn">Difficulty</button>
+      <button type="button" class="secondary" id="settingsResetBtn">Reset Save</button>
     </div>
   </div>
 </div>
@@ -842,16 +939,24 @@
       }
     }
     var soundBtn = document.getElementById('soundBtn');
+    var volume = 1.0;
     var api = { play: play, ensure: ensure, onMuteChange: null,
       isMuted: function () { return muted; },
+      getVolume: function () { return volume; },
+      setVolume: function (v) {
+        volume = Math.max(0, Math.min(1, Number(v) || 0));
+        if (ctx && master && !muted) master.gain.setTargetAtTime(0.55 * volume, ctx.currentTime, 0.03);
+      },
       setMuted: function (value) {
         muted = !!value;
-        if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.03);
+        if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : 0.55 * volume, ctx.currentTime, 0.03);
         if (soundBtn) {
-          soundBtn.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
+          soundBtn.textContent = muted ? 'SFX OFF' : 'SFX ON';
           soundBtn.classList.toggle('off', muted);
           soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
         }
+        var sBtn = document.getElementById('settingSoundBtn');
+        if (sBtn) { sBtn.textContent = muted ? 'OFF' : 'ON'; sBtn.classList.toggle('on', !muted); }
       } };
     if (soundBtn) {
       soundBtn.addEventListener('click', function () {
@@ -1621,39 +1726,41 @@
   }
 
   function pine(x, z, s, snow) {
-    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, 3);
-    cyl(0.15 * s, 0.27 * s, 1.25 * s, 9, 0x8a5a36, 0, 0.6 * s, 0, g, { tex: 'wood' });
+    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, Math.PI * 2);
     var greens = snow ? [0x1d5c46, 0x256b52, 0x184f3c, 0x2c7a5c] : [0x17603c, 0x1d7046, 0x124f33, 0x237a4b, 0x2e8b57];
     var greenA = pick(greens), greenB = pick(greens);
-    var tiers = [[1.62, 2.05, 1.72], [1.34, 1.85, 2.72], [1.02, 1.62, 3.66], [0.66, 1.34, 4.5]];
-    tiers.forEach(function (tier, i) {
-      var tierRy = rr(0, 1);
-      cone(tier[0] * s, tier[1] * s, 10, i % 2 ? greenB : greenA, 0, tier[2] * s, 0, g, { ry: tierRy });
-      if (i % 2 === 0) cone(tier[0] * 0.82 * s, tier[1] * 0.72 * s, 8, greenB, 0, (tier[2] + tier[1] * 0.24) * s, 0, g, { ry: tierRy + 0.32 });
-      if (snow) {
-        cone(tier[0] * 0.7 * s, tier[1] * 0.46 * s, 10, 0xffffff, 0, (tier[2] + tier[1] * 0.3) * s, 0, g, { ry: tierRy });
-        blob(tier[0] * 0.34 * s, 0xffffff, tier[0] * 0.55 * s, (tier[2] - tier[1] * 0.2) * s, tier[0] * 0.3 * s, g, { sy: 0.4, cast: false });
+    if (window.CastleWarriorModels) {
+      var inst = window.CastleWarriorModels.instantiate('nature_props', snow ? 'pine_tree_snow' : 'pine_tree', {
+        theme: { main: greenA, accent: greenB }
+      });
+      if (inst) {
+        inst.scale.setScalar(s);
+        g.add(inst);
+        world.add(g); addSway(g, 0.014);
+        return g;
       }
-    });
-    cone(0.2 * s, 0.55 * s, 8, greenB, 0, 5.32 * s, 0, g);
-    if (snow) blob(0.2 * s, 0xffffff, 0, 5.5 * s, 0, g, { sy: 0.6, cast: false });
+    }
+    cyl(0.15 * s, 0.27 * s, 1.25 * s, 9, 0x8a5a36, 0, 0.6 * s, 0, g, { tex: 'wood' });
+    cone(1.5 * s, 3.8 * s, 9, greenA, 0, 3.0 * s, 0, g);
     world.add(g); addSway(g, 0.014);
     return g;
   }
   function roundTree(x, z, s, palette) {
-    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, 3);
-    cyl(0.15 * s, 0.3 * s, 1.85 * s, 9, 0x7a4a2c, 0, 0.9 * s, 0, g, { rz: rr(-0.05, 0.05), tex: 'wood' });
-    [[0.55, 0.75], [-0.6, 0.65], [0.1, -0.7]].forEach(function (br) {
-      cyl(0.07 * s, 0.12 * s, 1.25 * s, 7, 0x7a4a2c, br[0] * 0.55 * s, 1.95 * s, br[1] * 0.55 * s, g,
-        { rz: -br[0] * 0.85, rx: br[1] * 0.85, tex: 'wood' });
-    });
+    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, Math.PI * 2);
     var colA = pick(palette), colB = pick(palette);
+    if (window.CastleWarriorModels) {
+      var inst = window.CastleWarriorModels.instantiate('nature_props', 'broadleaf_tree', {
+        theme: { main: colA, accent: colB }
+      });
+      if (inst) {
+        inst.scale.setScalar(s * 0.96);
+        g.add(inst);
+        world.add(g); addSway(g, 0.022);
+        return g;
+      }
+    }
+    cyl(0.15 * s, 0.3 * s, 1.85 * s, 9, 0x7a4a2c, 0, 0.9 * s, 0, g, { tex: 'wood' });
     blob(1.42 * s, colA, 0, 2.72 * s, 0, g, { sy: 0.86 });
-    blob(1.0 * s, colB, 0.92 * s, 2.18 * s, 0.32 * s, g, { sy: 0.84 });
-    blob(0.95 * s, colA, -0.86 * s, 2.34 * s, -0.28 * s, g, { sy: 0.84 });
-    blob(0.82 * s, colB, 0.12 * s, 3.46 * s, -0.42 * s, g, { sy: 0.86 });
-    blob(0.78 * s, colA, -0.42 * s, 3.18 * s, 0.62 * s, g, { sy: 0.82 });
-    blob(0.7 * s, colB, 0.68 * s, 3.05 * s, -0.68 * s, g, { sy: 0.82 });
     world.add(g); addSway(g, 0.022);
     return g;
   }
@@ -1721,40 +1828,30 @@
     var g = new THREE.Group(); g.position.copy(p);
     var toRoad = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
     g.rotation.y = toRoad;
+    if (window.CastleWarriorModels) {
+      var variant = rand() < 0.58 ? 'cottage_a' : 'cottage_b';
+      var shutterCol = pick([0x2a7d74, 0x8a4a2a, 0x35627c, 0xa8482a]);
+      var inst = window.CastleWarriorModels.instantiate('nature_props', variant, {
+        theme: { stone: wall, roof: roof, accent: shutterCol }
+      });
+      if (inst) {
+        inst.scale.setScalar(s * 1.08);
+        g.add(inst);
+        glowSprite(0xffc95e, 2.0 * s, 0.34, 0, 2.1 * s, 2.1 * s, g);
+        for (var psi = 0; psi < 4; psi++) {
+          flatDisc(0.36 * s, 0xd8c8a8, (psi % 2 ? 0.22 : -0.22) * s, 0.055, (2.45 + psi * 0.65) * s, g, { sx: 1.25, sy: 0.8 });
+        }
+        world.add(g);
+        register(p.x, p.z, 3.4 * s);
+        return g;
+      }
+    }
     var w = 3.4 * s, d = 3.0 * s, h = 2.2 * s;
     box(w + 0.34, 0.42, d + 0.34, 0x9aa4ac, 0, 0.2, 0, g, { tex: 'stone' });
     box(w, h, d, wall, 0, h / 2 + 0.18, 0, g);
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (cn) {
-      for (var qi = 0; qi < 3; qi++) {
-        box(0.3 * s, 0.24 * s, 0.3 * s, qi % 2 ? 0xe8dcc4 : 0xcbb894,
-          cn[0] * (w / 2 - 0.02), 0.6 * s + qi * 0.68 * s, cn[1] * (d / 2 - 0.02), g, { cast: false, tex: 'stone' });
-      }
-    });
     var roofMesh = prismRoof(w + 0.8 * s, 1.55 * s, d + 0.8 * s, roof);
     roofMesh.position.y = h + 0.18;
     g.add(roofMesh);
-    for (var rti = 0; rti < 7; rti++) {
-      cyl(0.14 * s, 0.14 * s, 0.5 * s, 8, 0xfff8ea, 0, h + 0.18 + 1.57 * s, -d / 2 - 0.28 * s + rti * (d + 0.56 * s) / 6, g, { rx: Math.PI / 2, cast: false });
-    }
-    box(0.48 * s, 1.05 * s, 0.48 * s, 0xb06a4a, w * 0.28, h + 1.28 * s, -d * 0.18, g, { tex: 'stone' });
-    box(0.66 * s, 0.16 * s, 0.66 * s, 0x8a4a34, w * 0.28, h + 1.86 * s, -d * 0.18, g);
-    cyl(0.17 * s, 0.21 * s, 0.34 * s, 9, 0xc65a36, w * 0.28, h + 2.08 * s, -d * 0.18, g);
-    box(0.72 * s, 1.35 * s, 0.08, 0x8a4a2a, 0, 0.68 * s, d / 2 + 0.03, g, { cast: false });
-    blob(0.06 * s, 0xffd98a, 0.24 * s, 0.7 * s, d / 2 + 0.1, g, { smooth: true, cast: false });
-    windowPane(0.55 * s, 0.7 * s, -w * 0.3, 1.4 * s, d / 2 + 0.02, g);
-    windowPane(0.55 * s, 0.7 * s, w * 0.3, 1.4 * s, d / 2 + 0.02, g);
-    windowPane(0.55 * s, 0.7 * s, w / 2 + 0.02, 1.4 * s, 0, g, Math.PI / 2);
-    windowPane(0.55 * s, 0.7 * s, -w / 2 - 0.02, 1.4 * s, 0, g, -Math.PI / 2);
-    box(1.05 * s, 0.14 * s, 0.55 * s, 0xb57a45, 0, 0.24 * s, d / 2 + 0.3 * s, g, { tex: 'wood' });
-    for (var psi = 0; psi < 4; psi++) {
-      flatDisc(0.34 * s, 0xd8c8a8, (psi % 2 ? 0.22 : -0.22) * s, 0.055, d / 2 + (0.85 + psi * 0.62) * s, g, { sx: 1.25, sy: 0.8 });
-    }
-    [-w * 0.32, w * 0.32].forEach(function (fx) {
-      box(0.95 * s, 0.3 * s, 0.42 * s, 0xa8482a, fx, 0.32 * s, d / 2 + 0.28 * s, g, { tex: 'wood' });
-      for (var fbi = 0; fbi < 3; fbi++) {
-        blob(0.16 * s, pick([0x3f9e4d, 0xe86a8a, 0xf7d154, 0xe03a2e]), fx + (-0.28 + fbi * 0.28) * s, 0.56 * s, d / 2 + 0.3 * s, g, { cast: false });
-      }
-    });
     world.add(g);
     register(p.x, p.z, 3.1 * s);
     return g;
@@ -2309,26 +2406,19 @@
     world.add(g); addSway(g, 0.008);
   }
   function palm(x, z, s) {
-    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, 3);
-    var lean = rr(0.12, 0.3), dir = rr(0, Math.PI * 2);
-    var topX = Math.cos(dir) * lean * 3.4 * s, topZ = Math.sin(dir) * lean * 3.4 * s;
-    for (var i = 0; i < 4; i++) {
-      var f0 = i / 4;
-      cyl(0.17 * s * (1 - f0 * 0.3), 0.2 * s * (1 - f0 * 0.3), 1.0 * s, 7, 0xa8763e,
-        topX * f0 * f0, (0.5 + i * 0.92) * s, topZ * f0 * f0, g, { rz: Math.cos(dir) * lean * 0.7, rx: -Math.sin(dir) * lean * 0.7 });
+    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, Math.PI * 2);
+    if (window.CastleWarriorModels) {
+      var inst = window.CastleWarriorModels.instantiate('nature_props', 'palm_tree', {
+        theme: { main: 0x2e9d5c, accent: 0x38b86d }
+      });
+      if (inst) {
+        inst.scale.setScalar(s * 1.05);
+        g.add(inst);
+        world.add(g); addSway(g, 0.016);
+        return;
+      }
     }
-    var crown = new THREE.Group();
-    crown.position.set(topX, 3.85 * s, topZ);
-    for (var j = 0; j < 11; j++) {
-      var a = j / 11 * Math.PI * 2;
-      var frond = cone(0.36 * s, (j % 2 ? 2.15 : 2.65) * s, 7, j % 2 ? 0x35b56a : 0x2e9d5c, 0, 0, 0, crown);
-      frond.scale.set(1, 1, 0.28);
-      frond.position.set(Math.cos(a) * 1.05 * s, 0.28 * s, Math.sin(a) * 1.05 * s);
-      frond.rotation.set(Math.sin(a) * 1.85, 0, -Math.cos(a) * 1.85);
-    }
-    blob(0.24 * s, 0x8a5a36, 0.22 * s, -0.18 * s, 0.1 * s, crown, { cast: false });
-    blob(0.24 * s, 0x8a5a36, -0.2 * s, -0.2 * s, -0.14 * s, crown, { cast: false });
-    g.add(crown);
+    cyl(0.17 * s, 0.24 * s, 3.8 * s, 7, 0xa8763e, 0, 1.9 * s, 0, g);
     world.add(g); addSway(g, 0.016);
   }
   scatter(3, 44, 5.4, 16, 1.2, function (x, z) { cactus(x, z, rr(0.8, 1.35)); });
@@ -5156,22 +5246,24 @@
     g.position.set(f.p.x, bridgeBump(def.t), f.p.z);
     g.rotation.y = f.yaw;
     addGlbMeshes('enemy_checkpost', 'enemy_checkpost', g, { theme: th, noMerge: true });
-    [-3.45, 3.45].forEach(function (tx) {
-      var lamp = glowSprite(0xffc95e, 1.75, 0.58, tx, 3.7, -1.2, g);
+    [-4.45, 4.45].forEach(function (tx) {
+      var lamp = glowSprite(0xffc95e, 2.2, 0.62, tx, 6.2, -1.65, g);
       lamp.material = lamp.material.clone();
     });
     if (def.zone === 4) {
-      blob(1.15, 0xffffff, -3.45, 4.65, 0, g, { sy: 0.32, cast: false });
-      blob(1.15, 0xffffff, 3.45, 4.65, 0, g, { sy: 0.32, cast: false });
-      blob(2.6, 0xffffff, 0, 0.32, -1.7, g, { sy: 0.22, sx: 1.6, cast: false });
+      blob(1.55, 0xffffff, -4.45, 7.68, 0, g, { sy: 0.32, cast: false });
+      blob(1.55, 0xffffff, 4.45, 7.68, 0, g, { sy: 0.32, cast: false });
+      blob(1.30, 0xffffff, -14.4, 6.05, 0.15, g, { sy: 0.30, cast: false });
+      blob(1.30, 0xffffff, 14.4, 6.05, 0.15, g, { sy: 0.30, cast: false });
+      blob(3.4, 0xffffff, 0, 0.35, -2.3, g, { sy: 0.22, sx: 1.6, cast: false });
     }
     if (def.zone === 3) {
-      cone(0.5, 1.5, 9, 0x2e9d5c, -4.9, 0.75, 1.7, g);
-      cone(0.4, 1.15, 9, 0x35a864, 4.95, 0.58, 1.75, g);
+      cone(0.55, 1.6, 9, 0x2e9d5c, -6.9, 0.8, 2.0, g);
+      cone(0.45, 1.25, 9, 0x35a864, 6.95, 0.62, 2.05, g);
     }
     var cannons = [];
     if (def.armed || def.shotDmg) {
-      cannons.push(makeEnemyCannon(g, 0, 3.55, -0.35, 1, def.shotDmg, def.shotEvery));
+      cannons.push(makeEnemyCannon(g, 0, 5.75, -0.35, 1.18, def.shotDmg, def.shotEvery));
     }
     world.add(g);
     return { group: g, cannons: cannons };
@@ -5214,18 +5306,20 @@
     g.position.set(f.p.x, bridgeBump(def.t), f.p.z);
     g.rotation.y = f.yaw;
     addGlbMeshes('enemy_boss', 'enemy_boss', g, { theme: bossTheme, noMerge: true });
-    glowSprite(0xffc95e, 3.4, 0.48, 0, 6.92, 0.35, g);
+    glowSprite(0xffc95e, 5.8, 0.52, 0, 11.45, 0.25, g);
     if (def.zone === 4) {
-      blob(1.2, 0xffffff, -4.8, 8.2, 0, g, { sy: 0.3, cast: false });
-      blob(1.2, 0xffffff, 4.8, 8.2, 0, g, { sy: 0.3, cast: false });
-      blob(1.75, 0xffffff, 0, 9.75, 2.5, g, { sy: 0.3, cast: false });
-      blob(2.8, 0xffffff, -3.2, 0.3, -2.6, g, { sy: 0.2, sx: 1.5, cast: false });
-      blob(2.8, 0xffffff, 3.2, 0.3, -2.6, g, { sy: 0.2, sx: 1.5, cast: false });
+      blob(2.1, 0xffffff, -7.2, 12.6, 0, g, { sy: 0.32, cast: false });
+      blob(2.1, 0xffffff, 7.2, 12.6, 0, g, { sy: 0.32, cast: false });
+      blob(1.8, 0xffffff, -15.6, 11.4, 0.45, g, { sy: 0.30, cast: false });
+      blob(1.8, 0xffffff, 15.6, 11.4, 0.45, g, { sy: 0.30, cast: false });
+      blob(3.0, 0xffffff, 0, 15.4, 3.9, g, { sy: 0.32, cast: false });
+      blob(4.2, 0xffffff, -4.5, 0.4, -3.8, g, { sy: 0.22, sx: 1.5, cast: false });
+      blob(4.2, 0xffffff, 4.5, 0.4, -3.8, g, { sy: 0.22, sx: 1.5, cast: false });
     }
     var cannons = [
-      makeEnemyCannon(g, -4.8, 5.15, -2.0, 1.18, def.shotDmg, def.shotEvery),
-      makeEnemyCannon(g, 4.8, 5.15, -2.0, 1.18, def.shotDmg, def.shotEvery),
-      makeEnemyCannon(g, 0, 5.65, 0.45, 1.55, def.mortarDmg || 16, def.mortarEvery || [3.2, 3.9], true)
+      makeEnemyCannon(g, -7.2, 8.15, -3.10, 1.45, def.shotDmg, def.shotEvery),
+      makeEnemyCannon(g, 7.2, 8.15, -3.10, 1.45, def.shotDmg, def.shotEvery),
+      makeEnemyCannon(g, 0, 9.25, 0.35, 1.95, def.mortarDmg || 16, def.mortarEvery || [3.2, 3.9], true)
     ];
     world.add(g);
     return { group: g, cannons: cannons };
@@ -5393,7 +5487,7 @@
       def.kind === 'mortar' ? buildMortar(def) :
       def.kind === 'drone' ? buildDrone(def) :
       def.kind === 'generator' ? buildGenerator(def) : buildWatchtower(def);
-    if (def.kind === 'boss') built.shield = makeShieldMesh(built.group, 7.4, 5.6, 4.6, -3.4);
+    if (def.kind === 'boss') built.shield = makeShieldMesh(built.group, 12.2, 9.2, 7.6, -4.6);
     var orderInStage = 0;
     enemies.forEach(function (oe) { if (oe.stage === def.zone) orderInStage++; });
     var special = ['sapper', 'mortar', 'drone', 'shielded', 'generator'].indexOf(def.kind) >= 0;
@@ -5409,16 +5503,16 @@
       mortarTimer: 2 + Math.random() * 2, barrageTimer: 3, healTarget: null,
       spawnPos: built.group.position.clone(), spawnYaw: built.group.rotation.y,
       maxHp: def.hp, hp: def.hp, alive: true, active: false, enraged: false,
-      aimY: def.kind === 'boss' ? 3.6 : def.kind === 'checkpost' || def.kind === 'shielded' ? 2.3 :
+      aimY: def.kind === 'boss' ? 6.0 : def.kind === 'checkpost' || def.kind === 'shielded' ? 3.6 :
         def.kind === 'sapper' ? 1.2 : def.kind === 'drone' ? 6.4 : def.kind === 'generator' ? 3.4 :
         def.kind === 'mortar' ? 3.4 : 5.2,
-      labelY: def.kind === 'boss' ? 13.9 : def.kind === 'checkpost' || def.kind === 'shielded' ? 7.1 :
+      labelY: def.kind === 'boss' ? 24.8 : def.kind === 'checkpost' || def.kind === 'shielded' ? 11.8 :
         def.kind === 'sapper' ? 3.4 : def.kind === 'drone' ? 8.6 : def.kind === 'generator' ? 5.6 :
         def.kind === 'mortar' ? 6.6 : 9.7,
-      radius: def.kind === 'boss' ? 5.2 : def.kind === 'checkpost' || def.kind === 'shielded' ? 3.4 :
+      radius: def.kind === 'boss' ? 8.0 : def.kind === 'checkpost' || def.kind === 'shielded' ? 4.6 :
         def.kind === 'sapper' ? 1.6 : def.kind === 'drone' ? 1.7 : def.kind === 'generator' ? 2.0 :
         def.kind === 'mortar' ? 2.7 : 2.6,
-      stopDist: def.kind === 'boss' ? 13.5 : 11,
+      stopDist: def.kind === 'boss' ? 18.5 : 12.5,
       scoreValue: def.kind === 'boss' ? 1000 : def.kind === 'checkpost' || def.kind === 'shielded' ? 250 :
         def.kind === 'sapper' ? 90 : def.kind === 'drone' ? 140 : def.kind === 'generator' ? 160 :
         def.kind === 'mortar' ? 180 : 150,
@@ -6484,9 +6578,37 @@
     setStatus('Target locked: ' + manualTarget.name + ' (' + (next + 1) + '/' + list.length +
       ') — Z gun, X rockets, Left/Right to switch.');
   }
+  var manualTurnHold = 0;
+  function pickTargetAlongHeading(headingYaw) {
+    var best = null, bestErr = 0.45;
+    enemies.forEach(function (e) {
+      if (!targetInRange(e)) return;
+      var dx = e.group.position.x - castle.position.x;
+      var dz = e.group.position.z - castle.position.z;
+      var diff = Math.atan2(dx, dz) - headingYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      var err = Math.abs(diff);
+      if (err < bestErr) { bestErr = err; best = e; }
+    });
+    return best;
+  }
   function updateCastleYaw(dt) {
-    // the whole castle visibly turns toward a manually selected enemy;
-    // with no manual selection it eases back to facing along the road
+    // Left Arrow / A turns castle left (+Y); Right Arrow / D turns castle right (-Y).
+    var turnDir = (!paused && !gameOver && chestState !== 'opening')
+      ? ((keys.left ? 1 : 0) - (keys.right ? 1 : 0)) : 0;
+    if (turnDir !== 0) {
+      castleYawOffset = THREE.MathUtils.clamp(castleYawOffset + turnDir * 1.95 * dt, -1.25, 1.25);
+      manualTurnHold = 1.8;
+      var aligned = pickTargetAlongHeading(currentFrame.yaw + castleYawOffset);
+      if (aligned) { manualTarget = aligned; currentTarget = aligned; }
+      else { manualTarget = null; }
+      return;
+    }
+    if (manualTurnHold > 0) {
+      manualTurnHold -= dt * (Math.abs(speed) > 1.5 ? 1.5 : 0.2);
+      return;
+    }
     var desired = 0;
     if (manualTarget && targetInRange(manualTarget)) {
       var dx = manualTarget.group.position.x - castle.position.x;
@@ -6496,7 +6618,7 @@
       while (diff < -Math.PI) diff += Math.PI * 2;
       desired = THREE.MathUtils.clamp(diff, -1.05, 1.05);
     }
-    var rate = desired !== 0 ? 5.5 : 3.2;
+    var rate = desired !== 0 ? 5.0 : 2.8;
     castleYawOffset += (desired - castleYawOffset) * Math.min(1, dt * rate);
     if (Math.abs(desired - castleYawOffset) < 0.001) castleYawOffset = desired;
   }
@@ -7568,9 +7690,12 @@
   updateHud();
 
   // ---------- controls ----------
-  var keys = { forward: false, back: false };
+  var keys = { forward: false, back: false, left: false, right: false };
   var keyMap = {
-    KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back'
+    KeyW: 'forward', ArrowUp: 'forward',
+    KeyS: 'back', ArrowDown: 'back',
+    KeyA: 'left', ArrowLeft: 'left',
+    KeyD: 'right', ArrowRight: 'right'
   };
   var buttons = {};
   document.querySelectorAll('.controls button').forEach(function (btn) {
@@ -7599,9 +7724,13 @@
       e.preventDefault();
       if (!e.repeat) startJump(keys.forward && !keys.back ? 1 : keys.back && !keys.forward ? -1 : 0);
     }
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+    if (e.code === 'KeyC') {
       e.preventDefault();
-      if (!e.repeat) cycleTarget(e.code === 'ArrowRight' ? 1 : -1);
+      if (!e.repeat) cycleCameraMode();
+    }
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      if (!e.repeat) cycleTarget(e.shiftKey ? -1 : 1);
     }
     // Z = gun, X = rockets (F/J and R/K kept as alternatives)
     if (e.code === 'KeyZ' || e.code === 'KeyF' || e.code === 'KeyJ') { e.preventDefault(); firing.gun = true; fireBtn.classList.add('pressed'); }
@@ -7611,13 +7740,16 @@
       if (shopOpen) closeShop();
       else if (!paused && !gameOver) { sfx.ensure(); sfx.play('click'); openShop(null); }
     }
-    if (e.code === 'KeyD') {
+    if (e.code === 'KeyO') {
       e.preventDefault();
-      if (document.getElementById('difficultyModal').classList.contains('show')) closeDifficultyModal();
-      else if (!shopOpen) { sfx.ensure(); sfx.play('click'); openDifficultyModal(currentDifficulty); }
+      if (settingsOpen) closeSettingsModal();
+      else if (!shopOpen) { sfx.ensure(); sfx.play('click'); openSettingsModal(); }
     }
-    if (e.code === 'Escape' && shopOpen) { e.preventDefault(); closeShop(); }
-    if (e.code === 'Escape' && document.getElementById('difficultyModal').classList.contains('show')) { e.preventDefault(); closeDifficultyModal(); }
+    if (e.code === 'Escape') {
+      if (settingsOpen) { e.preventDefault(); closeSettingsModal(); }
+      else if (shopOpen) { e.preventDefault(); closeShop(); }
+      else if (document.getElementById('difficultyModal').classList.contains('show')) { e.preventDefault(); closeDifficultyModal(); }
+    }
     var digit = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
     if (digit >= 0 && !paused) { e.preventDefault(); selectStage(digit); }
     if (e.code === 'Enter' && paused && !shopOpen) {
@@ -7818,6 +7950,175 @@
     sfx.ensure(); sfx.play('click');
     openDifficultyModal(currentDifficulty, 'gameOver');
   });
+
+  // ---------- Game Settings menu & persistence ----------
+  var SETTINGS_KEY = 'castle-warrior-settings-v1';
+  var gameSettings = {
+    quality: 'high',
+    camMode: 'medium',
+    cameraShake: true,
+    volume: 100,
+    showTouchControls: true
+  };
+  var settingsOpen = false, settingsWasPaused = false, camToastTimer = null;
+  function showCamToast(text) {
+    var el = document.getElementById('camToast');
+    if (!el) return;
+    el.textContent = 'Camera: ' + text;
+    el.classList.add('show');
+    if (camToastTimer) clearTimeout(camToastTimer);
+    camToastTimer = setTimeout(function () { el.classList.remove('show'); }, 1500);
+  }
+  function saveSettings() {
+    var storage = saveStorage();
+    if (!storage) return;
+    try {
+      gameSettings.camMode = getCamMode().id;
+      storage.setItem(SETTINGS_KEY, JSON.stringify(gameSettings));
+    } catch (err) {}
+  }
+  function applyGraphicsQuality(q) {
+    gameSettings.quality = (q === 'low' || q === 'medium' || q === 'high') ? q : 'high';
+    var dpr = window.devicePixelRatio || 1;
+    if (gameSettings.quality === 'low') {
+      renderer.setPixelRatio(Math.min(dpr, 1.0));
+      renderer.shadowMap.enabled = false;
+      sun.castShadow = false;
+    } else if (gameSettings.quality === 'medium') {
+      renderer.setPixelRatio(Math.min(dpr, 1.35));
+      renderer.shadowMap.enabled = true;
+      sun.castShadow = true;
+      renderer.shadowMap.needsUpdate = true;
+    } else {
+      renderer.setPixelRatio(Math.min(dpr, 2.0));
+      renderer.shadowMap.enabled = true;
+      sun.castShadow = true;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.querySelectorAll('#settingQualityGroup .seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-q') === gameSettings.quality);
+    });
+  }
+  function syncSettingsUi() {
+    document.querySelectorAll('#settingQualityGroup .seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-q') === gameSettings.quality);
+    });
+    var camSel = document.getElementById('settingCamMode');
+    if (camSel) camSel.value = getCamMode().id;
+    var shkBtn = document.getElementById('settingShakeBtn');
+    if (shkBtn) { shkBtn.textContent = gameSettings.cameraShake ? 'ON' : 'OFF'; shkBtn.classList.toggle('on', gameSettings.cameraShake); }
+    var sndBtn = document.getElementById('settingSoundBtn');
+    if (sndBtn) { sndBtn.textContent = sfx.isMuted() ? 'OFF' : 'ON'; sndBtn.classList.toggle('on', !sfx.isMuted()); }
+    var volRange = document.getElementById('settingVolRange');
+    var volLabel = document.getElementById('settingVolLabel');
+    if (volRange) volRange.value = String(gameSettings.volume);
+    if (volLabel) volLabel.textContent = gameSettings.volume + '%';
+    var touchBtn = document.getElementById('settingTouchBtn');
+    if (touchBtn) { touchBtn.textContent = gameSettings.showTouchControls ? 'SHOW' : 'HIDE'; touchBtn.classList.toggle('on', gameSettings.showTouchControls); }
+    document.body.classList.toggle('hide-touch-ui', !gameSettings.showTouchControls);
+  }
+  function loadSettings() {
+    var storage = saveStorage();
+    if (storage) {
+      try {
+        var raw = storage.getItem(SETTINGS_KEY);
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && typeof s === 'object') {
+            if (s.quality === 'low' || s.quality === 'medium' || s.quality === 'high') gameSettings.quality = s.quality;
+            if (typeof s.camMode === 'string') gameSettings.camMode = s.camMode;
+            if (typeof s.cameraShake === 'boolean') gameSettings.cameraShake = s.cameraShake;
+            if (typeof s.volume === 'number') gameSettings.volume = Math.max(0, Math.min(100, Math.round(s.volume)));
+            if (typeof s.showTouchControls === 'boolean') gameSettings.showTouchControls = s.showTouchControls;
+          }
+        }
+      } catch (err) {}
+    }
+    applyGraphicsQuality(gameSettings.quality);
+    var cmIdx = 0;
+    for (var ci = 0; ci < CAMERA_MODES.length; ci++) {
+      if (CAMERA_MODES[ci].id === gameSettings.camMode) { cmIdx = ci; break; }
+    }
+    applyCameraMode(cmIdx, false);
+    sfx.setVolume(gameSettings.volume / 100);
+    syncSettingsUi();
+  }
+  function openSettingsModal() {
+    settingsWasPaused = paused;
+    settingsOpen = true;
+    paused = true;
+    firing.gun = firing.rocket = false;
+    fireBtn.classList.remove('pressed'); rocketBtn.classList.remove('pressed');
+    syncSettingsUi();
+    document.getElementById('settingsModal').classList.add('show');
+  }
+  function closeSettingsModal() {
+    settingsOpen = false;
+    document.getElementById('settingsModal').classList.remove('show');
+    paused = settingsWasPaused;
+    saveSettings();
+  }
+  document.getElementById('camBtn').addEventListener('click', function () {
+    sfx.ensure(); sfx.play('click');
+    cycleCameraMode();
+  });
+  document.getElementById('settingsBtn').addEventListener('click', function () {
+    sfx.ensure(); sfx.play('click');
+    if (settingsOpen) closeSettingsModal();
+    else openSettingsModal();
+  });
+  document.getElementById('closeSettingsBtn').addEventListener('click', closeSettingsModal);
+  document.querySelectorAll('#settingQualityGroup .seg-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      applyGraphicsQuality(btn.getAttribute('data-q'));
+      saveSettings();
+    });
+  });
+  document.getElementById('settingCamMode').addEventListener('change', function (e) {
+    var val = e.target.value;
+    for (var ci = 0; ci < CAMERA_MODES.length; ci++) {
+      if (CAMERA_MODES[ci].id === val) { applyCameraMode(ci, true); break; }
+    }
+    saveSettings();
+  });
+  document.getElementById('settingShakeBtn').addEventListener('click', function () {
+    gameSettings.cameraShake = !gameSettings.cameraShake;
+    syncSettingsUi();
+    saveSettings();
+  });
+  document.getElementById('settingSoundBtn').addEventListener('click', function () {
+    sfx.ensure();
+    sfx.setMuted(!sfx.isMuted());
+    if (sfx.onMuteChange) sfx.onMuteChange(sfx.isMuted());
+    syncSettingsUi();
+  });
+  document.getElementById('settingVolRange').addEventListener('input', function (e) {
+    gameSettings.volume = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+    sfx.ensure();
+    sfx.setVolume(gameSettings.volume / 100);
+    if (gameSettings.volume > 0 && sfx.isMuted()) sfx.setMuted(false);
+    var volLabel = document.getElementById('settingVolLabel');
+    if (volLabel) volLabel.textContent = gameSettings.volume + '%';
+    saveSettings();
+  });
+  document.getElementById('settingTouchBtn').addEventListener('click', function () {
+    gameSettings.showTouchControls = !gameSettings.showTouchControls;
+    syncSettingsUi();
+    saveSettings();
+  });
+  document.getElementById('settingsDiffBtn').addEventListener('click', function () {
+    settingsOpen = false;
+    document.getElementById('settingsModal').classList.remove('show');
+    paused = settingsWasPaused;
+    openDifficultyModal(currentDifficulty, null);
+  });
+  document.getElementById('settingsResetBtn').addEventListener('click', function () {
+    settingsOpen = false;
+    document.getElementById('settingsModal').classList.remove('show');
+    paused = settingsWasPaused;
+    openResetSave();
+  });
   document.getElementById('startOverBtn').addEventListener('click', restartCampaign);
   document.getElementById('playAgainBtn').addEventListener('click', restartCampaign);
   document.getElementById('replayStageBtn').addEventListener('click', retryStage);
@@ -7991,18 +8292,51 @@
   var camPos = new THREE.Vector3();
   var camTarget = new THREE.Vector3();
   var camInit = false;
-  var viewDist = 28.5, viewHeight = 14.5, viewSide = 11.5;
+  var CAMERA_MODES = [
+    { id: 'medium', label: '3rd Person · Medium', shortLabel: 'CAM: 3P', dist: 25.0, height: 11.6, lookAhead: 16.0, lookY: 5.2, fov: 48, firstPerson: false },
+    { id: 'close',  label: '3rd Person · Close',  shortLabel: 'CAM: CLOSE', dist: 16.5, height: 8.4, lookAhead: 14.5, lookY: 4.9, fov: 50, firstPerson: false },
+    { id: 'far',    label: '3rd Person · Far',    shortLabel: 'CAM: FAR', dist: 37.0, height: 17.8, lookAhead: 19.0, lookY: 5.5, fov: 46, firstPerson: false },
+    { id: 'fp',     label: '1st Person',          shortLabel: 'CAM: 1P', dist: 0.0, height: 6.4, lookAhead: 36.0, lookY: 5.0, fov: 64, firstPerson: true }
+  ];
+  var camModeIdx = 0;
+  var camDistMult = 1.0;
+  var camFovBump = 0;
+  var camFwd = new THREE.Vector3();
+  function getCamMode() { return CAMERA_MODES[camModeIdx] || CAMERA_MODES[0]; }
+  function applyCameraMode(idx, announce) {
+    camModeIdx = ((idx % CAMERA_MODES.length) + CAMERA_MODES.length) % CAMERA_MODES.length;
+    var cm = getCamMode();
+    camera.fov = cm.fov + camFovBump;
+    camera.updateProjectionMatrix();
+    var camBtn = document.getElementById('camBtn');
+    if (camBtn) {
+      camBtn.textContent = cm.shortLabel;
+      camBtn.title = 'Camera view: ' + cm.label + ' (press C to cycle)';
+    }
+    var camSel = document.getElementById('settingCamMode');
+    if (camSel) camSel.value = cm.id;
+    if (announce) {
+      setStatus('Camera: ' + cm.label + ' (press C to switch)');
+      if (typeof showCamToast === 'function') showCamToast(cm.label);
+    }
+  }
+  function cycleCameraMode() {
+    applyCameraMode(camModeIdx + 1, true);
+    if (typeof saveSettings === 'function') saveSettings();
+  }
 
   function onResize() {
     var w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h);
     camera.aspect = w / h;
-    if (camera.aspect < 0.8) { viewDist = 33.0; viewHeight = 17.5; viewSide = 7.5; camera.fov = 50; }
-    else if (camera.aspect < 1.25) { viewDist = 30.5; viewHeight = 15.8; viewSide = 10.5; camera.fov = 46; }
-    else { viewDist = 28.5; viewHeight = 14.5; viewSide = 11.5; camera.fov = 44; }
+    if (camera.aspect < 0.8) { camDistMult = 1.18; camFovBump = 6; }
+    else if (camera.aspect < 1.25) { camDistMult = 1.08; camFovBump = 2; }
+    else { camDistMult = 1.0; camFovBump = 0; }
+    camera.fov = getCamMode().fov + camFovBump;
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', onResize);
+  loadSettings();
   onResize();
 
   var lastNow = performance.now();
@@ -8103,22 +8437,41 @@
       updateProgress();
       updateCastle(dt);
 
-      // camera: smooth oblique follow, looking ahead
-      tmpV.copy(castle.position)
-        .addScaledVector(f.tan, -viewDist)
-        .addScaledVector(f.right, viewSide);
-      tmpV.y = viewHeight + bump * 0.6;
-      var lookGoal = new THREE.Vector3().copy(castle.position).addScaledVector(f.tan, 11);
-      lookGoal.y = 6.2 + bump + jumpHeightNow() * 0.45;
-      if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
-      var kp = 1 - Math.exp(-2.0 * dt), kt = 1 - Math.exp(-2.6 * dt);
-      camPos.lerp(tmpV, kp);
-      camTarget.lerp(lookGoal, kt);
+      // camera: proper centered third-person follow OR first-person command view (press C to cycle)
+      var cm = getCamMode();
+      castle.visible = !cm.firstPerson;
+      var lookGoal = new THREE.Vector3();
+      if (cm.firstPerson) {
+        var fpYaw = f.yaw + castleYawOffset;
+        camFwd.set(Math.sin(fpYaw), 0, Math.cos(fpYaw));
+        tmpV.copy(castle.position).addScaledVector(camFwd, 2.4);
+        tmpV.y = castle.position.y + cm.height;
+        lookGoal.copy(tmpV).addScaledVector(camFwd, cm.lookAhead);
+        lookGoal.y = castle.position.y + cm.lookY;
+        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
+        var kfp = 1 - Math.exp(-16.0 * dt);
+        camPos.lerp(tmpV, kfp);
+        camTarget.lerp(lookGoal, kfp);
+      } else {
+        var tpYaw = f.yaw + castleYawOffset * 0.34;
+        camFwd.set(Math.sin(tpYaw), 0, Math.cos(tpYaw));
+        var dNow = cm.dist * camDistMult;
+        var hNow = cm.height * (0.9 + 0.1 * camDistMult);
+        tmpV.copy(castle.position).addScaledVector(camFwd, -dNow);
+        tmpV.y = hNow + bump * 0.6;
+        lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
+        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.45;
+        if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
+        var kp = 1 - Math.exp(-4.2 * dt), kt = 1 - Math.exp(-5.0 * dt);
+        camPos.lerp(tmpV, kp);
+        camTarget.lerp(lookGoal, kt);
+      }
       camera.position.copy(camPos);
-      if (shake > 0.003) {
-        camera.position.x += (Math.random() - 0.5) * shake * 1.5;
-        camera.position.y += (Math.random() - 0.5) * shake * 1.1;
-        camera.position.z += (Math.random() - 0.5) * shake * 1.5;
+      if (shake > 0.003 && gameSettings.cameraShake) {
+        var shk = cm.firstPerson ? shake * 0.45 : shake;
+        camera.position.x += (Math.random() - 0.5) * shk * 1.5;
+        camera.position.y += (Math.random() - 0.5) * shk * 1.1;
+        camera.position.z += (Math.random() - 0.5) * shk * 1.5;
       }
       camera.lookAt(camTarget);
       updateCombat(dt);
