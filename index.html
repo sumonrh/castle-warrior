@@ -449,7 +449,7 @@
 <div id="hudRight" aria-live="polite">
   <div class="hud-tools">
     <button type="button" id="vrHudBtn" title="Enter full-screen Immersive VR on Meta Quest 3">VR</button>
-    <button type="button" id="camBtn" title="Switch camera view (press C or B on Quest 3)">CAM: FAR</button>
+    <button type="button" id="camBtn" title="Switch camera view (press C or B on Quest 3)">CAM: STEEP</button>
     <button type="button" id="soundBtn" aria-pressed="true" title="Toggle sound effects">SFX ON</button>
     <button type="button" id="settingsBtn" aria-label="Open game settings" title="Game Settings (press O or Y on Quest 3)">&#9881; <span class="q-badge">Y</span></button>
   </div>
@@ -463,7 +463,7 @@
   <div id="stageProgress" aria-hidden="true"><div id="stageProgressFill"></div></div>
   <button type="button" id="upgradeBtn" aria-label="Open the weapon workshop to spend coins on machine guns, gatling guns, rocket launchers, guided rockets, and armor">&#9650; UPGRADES <span class="q-badge">X</span></button>
 </div>
-<div id="camToast" aria-hidden="true">Camera: 3rd Person · Far</div>
+<div id="camToast" aria-hidden="true">Camera: Far &amp; Steep</div>
 <div id="vrBanner" role="region" aria-label="Meta Quest VR Mode">
   <div class="vr-txt">Meta Quest VR Ready<small>Full-screen 3D VR + Touch Plus Joysticks &amp; Triggers</small></div>
   <button type="button" id="enterVrBtn">ENTER VR</button>
@@ -7196,7 +7196,7 @@
       castleDeathStage = 0;
       firing.gun = firing.rocket = false;
       fireBtn.classList.remove('pressed'); rocketBtn.classList.remove('pressed');
-      if (getCamMode().firstPerson) applyCameraMode(0, false); // Pull back to Far 3P so player sees the castle collapse!
+      if (getCamMode().firstPerson) applyCameraMode(1, false); // Pull back to Far & Steep so player sees the castle collapse!
       updateCastleDamageState(true);
       var center = castle.position.clone().add(new THREE.Vector3(0, 5.5, 0));
       burst(center, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 46, 9.5, 0.42, 1.1, 9, false);
@@ -8978,10 +8978,10 @@
   });
 
   // ---------- Game Settings menu & persistence ----------
-  var SETTINGS_KEY = 'castle-warrior-settings-v2';
+  var SETTINGS_KEY = 'castle-warrior-settings-v3';
   var gameSettings = {
     quality: 'high',
-    camMode: 'far',
+    camMode: 'steep',
     cameraShake: true,
     volume: 100,
     showTouchControls: true,
@@ -9082,7 +9082,7 @@
   var xrSession = null;
   var xrSelectState = { left: false, right: false };
   var xrSqueezeState = { left: false, right: false };
-  var vrShopOpen = false, vrShopIdx = 0, vrShopStickLock = false;
+  var vrShopOpen = false, vrShopWasPaused = false, vrShopIdx = 0, vrShopStickLock = false, vrMenuDirty = true;
   var vrHudCanvas = document.createElement('canvas');
   vrHudCanvas.width = 1024; vrHudCanvas.height = 256;
   var vrHudCtx = vrHudCanvas.getContext('2d');
@@ -9097,6 +9097,21 @@
   vrHudMesh.renderOrder = 999;
   vrHudMesh.visible = false;
   cameraRig.add(vrHudMesh);
+
+  // Dedicated full-list 3D VR Upgrade Workshop panel (opens at eye level when pressing X in VR)
+  var vrMenuCanvas = document.createElement('canvas');
+  vrMenuCanvas.width = 1024; vrMenuCanvas.height = 680;
+  var vrMenuCtx = vrMenuCanvas.getContext('2d');
+  var vrMenuTex = new THREE.CanvasTexture(vrMenuCanvas);
+  vrMenuTex.colorSpace = THREE.SRGBColorSpace;
+  var vrMenuMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.56, 1.04),
+    new THREE.MeshBasicMaterial({ map: vrMenuTex, transparent: true, depthTest: false, depthWrite: false, fog: false })
+  );
+  vrMenuMesh.position.set(0, 1.4, -2.05);
+  vrMenuMesh.renderOrder = 1000;
+  vrMenuMesh.visible = false;
+  cameraRig.add(vrMenuMesh);
 
   // Tracked 3D Quest 3 controller handles + targeting rays
   var vrControllers = [];
@@ -9122,62 +9137,151 @@
 
   function getVrShopItems() {
     var items = [];
-    if (typeof WEAPONS !== 'undefined') {
-      WEAPONS.forEach(function (w) {
-        if (ownedWeapons[w.id]) return;
-        items.push({
-          label: w.name + ' (' + w.price + 'c)',
-          canBuy: isWeaponUnlocked(w) && coinsBalance >= w.price,
-          locked: !isWeaponUnlocked(w),
-          buy: function () { buyWeapon(w.id); }
-        });
+    if (typeof WEAPON_DEFS !== 'undefined') {
+      WEAPON_DEFS.forEach(function (w) {
+        var owned = !!ownedWeapons[w.id];
+        var equipped = (w.slot === 'gun' && equippedGun === w.id) || (w.slot === 'rocket' && equippedRocket === w.id);
+        if (equipped) return;
+        if (owned) {
+          items.push({
+            label: 'Equip ' + w.name,
+            sub: w.slot === 'gun' ? 'Primary Gun' : 'Rocket Launcher',
+            priceText: 'OWNED',
+            canBuy: true, locked: false,
+            buy: function () { equipWeapon(w.id); vrMenuDirty = true; }
+          });
+        } else {
+          var unl = isWeaponUnlocked(w);
+          items.push({
+            label: w.name,
+            sub: unl ? (w.slot === 'gun' ? 'Gun Upgrade' : 'Rocket Upgrade') : ('Unlocks Stage ' + (w.unlockStage + 1)),
+            priceText: w.price + ' coins',
+            canBuy: unl && coinsBalance >= w.price, locked: !unl,
+            buy: function () { buyWeapon(w.id); vrMenuDirty = true; }
+          });
+        }
       });
     }
     if (armorLevel < ARMOR_MAX) {
       var ac = armorCost();
       items.push({
-        label: 'Armor Lv.' + (armorLevel + 1) + ' (' + ac + 'c)',
+        label: 'Armor Plating Lv.' + (armorLevel + 1),
+        sub: '+40 Max HP & -4% Damage Taken',
+        priceText: ac + ' coins',
         canBuy: coinsBalance >= ac, locked: false,
-        buy: function () { buyArmor(); }
+        buy: function () { buyArmor(); vrMenuDirty = true; }
       });
     }
     var rc = castleRepairCost();
     if (rc > 0) {
+      var rSpend = Math.min(coinsBalance, rc);
       items.push({
-        label: 'Repair Castle (' + Math.min(coinsBalance, rc) + 'c)',
+        label: coinsBalance < rc ? 'Partial Castle Repair' : 'Repair Castle Hull',
+        sub: 'Current HP: ' + Math.ceil(castleHp) + ' / ' + CASTLE_MAX_HP,
+        priceText: (rSpend > 0 ? rSpend : rc) + ' coins',
         canBuy: coinsBalance > 0, locked: false,
-        buy: function () { buyCastleRepair(); }
+        buy: function () { buyCastleRepair(); vrMenuDirty = true; }
       });
     }
     var lc = legRepairCost();
     if (lc > 0) {
+      var lSpend = Math.min(coinsBalance, lc);
       items.push({
-        label: 'Repair Legs (' + lc + 'c)',
+        label: coinsBalance < lc ? 'Partial Leg Repair' : 'Repair Castle Legs',
+        sub: 'Leg Condition: ' + legPercent() + '%',
+        priceText: (lSpend > 0 ? lSpend : lc) + ' coins',
         canBuy: coinsBalance > 0, locked: false,
-        buy: function () { buyLegRepair(); }
+        buy: function () { buyLegRepair(); vrMenuDirty = true; }
       });
     }
     if (!items.length) {
-      items.push({ label: 'All Available Upgrades Owned!', canBuy: false, locked: false, buy: function () {} });
+      items.push({ label: 'All Upgrades Owned & Full HP!', sub: 'Ready for battle', priceText: 'MAX', canBuy: false, locked: false, buy: function () {} });
     }
     return items;
+  }
+
+  function drawVrUpgradeMenu() {
+    var ctx = vrMenuCtx, W = vrMenuCanvas.width, H = vrMenuCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(14, 22, 34, 0.92)';
+    ctx.strokeStyle = 'rgba(126, 242, 255, 0.78)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(12, 12, W - 24, H - 24, 28);
+    else ctx.rect(12, 12, W - 24, H - 24);
+    ctx.fill(); ctx.stroke();
+
+    // Header
+    ctx.fillStyle = '#ffe27a';
+    ctx.font = '900 34px system-ui, sans-serif';
+    ctx.fillText('CASTLE WORKSHOP', 42, 68);
+    ctx.fillStyle = '#8af4ff';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText('Coins: ' + coinsBalance + '   ·   HP: ' + Math.ceil(castleHp) + '/' + CASTLE_MAX_HP + '   ·   Legs: ' + legPercent() + '%', 42, 108);
+
+    // Upgrade list (show up to 6 visible rows around vrShopIdx)
+    var items = getVrShopItems();
+    vrShopIdx = ((vrShopIdx % items.length) + items.length) % items.length;
+    var maxRows = 6;
+    var start = Math.max(0, Math.min(vrShopIdx - 2, items.length - maxRows));
+    var end = Math.min(items.length, start + maxRows);
+    for (var i = start; i < end; i++) {
+      var it = items[i];
+      var row = i - start;
+      var ry = 132 + row * 78;
+      var sel = (i === vrShopIdx);
+      ctx.fillStyle = sel ? 'rgba(242, 140, 40, 0.34)' : 'rgba(255, 255, 255, 0.06)';
+      ctx.strokeStyle = sel ? '#ffd23e' : 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = sel ? 3.5 : 1.5;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(38, ry, W - 76, 68, 16);
+      else ctx.rect(38, ry, W - 76, 68);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = it.locked ? '#8d99a6' : (sel ? '#fff8e0' : '#e6f2f8');
+      ctx.font = '900 26px system-ui, sans-serif';
+      ctx.fillText((sel ? '▶  ' : '    ') + it.label, 56, ry + 32);
+      ctx.fillStyle = it.locked ? '#778390' : '#9be8f5';
+      ctx.font = '700 19px system-ui, sans-serif';
+      ctx.fillText('    ' + it.sub, 56, ry + 56);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = it.locked ? '#ff8a7a' : (it.canBuy ? '#7ef2a6' : '#f2b25c');
+      ctx.font = '900 24px system-ui, sans-serif';
+      ctx.fillText(it.locked ? 'LOCKED' : it.priceText, W - 62, ry + 42);
+      ctx.textAlign = 'left';
+    }
+
+    // Footer controls bar
+    ctx.fillStyle = '#9be8f5';
+    ctx.font = '800 22px system-ui, sans-serif';
+    ctx.fillText('[Stick Up/Down] Select    ·    [A / RT] Buy or Equip    ·    [X / B] Close Workshop', 42, H - 36);
+    vrMenuTex.needsUpdate = true;
+    vrMenuDirty = false;
   }
 
   var vrHudClock = 0;
   function updateVrHud(dt) {
     var presenting = !!(renderer.xr && renderer.xr.isPresenting);
-    if (!presenting) { vrHudMesh.visible = false; return; }
+    if (!presenting) { vrHudMesh.visible = false; vrMenuMesh.visible = false; return; }
     // Keep VR HUD anchored cleanly at the TOP edge of the player's actual eye height (seated or standing)
     var eyeY = (camera.position && isFinite(camera.position.y)) ? camera.position.y : 1.35;
     vrHudMesh.position.set(0, eyeY + 0.92, -2.35);
     vrHudMesh.rotation.set(0.28, 0, 0);
-    var forceShowModal = vrShopOpen ||
+    // Dedicated eye-level Upgrade Workshop menu when X is pressed
+    vrMenuMesh.visible = vrShopOpen;
+    if (vrShopOpen) {
+      vrMenuMesh.position.set(0, eyeY + 0.02, -2.05);
+      vrMenuMesh.rotation.set(0, 0, 0);
+      if (vrMenuDirty) drawVrUpgradeMenu();
+    }
+    var forceShowModal =
       document.getElementById('gameOver').classList.contains('show') ||
       document.getElementById('stageComplete').classList.contains('show') ||
       document.getElementById('victory').classList.contains('show') ||
       document.getElementById('chestReward').classList.contains('show') ||
       document.getElementById('cardChoice').classList.contains('show');
-    vrHudMesh.visible = gameSettings.showVrHud || forceShowModal;
+    vrHudMesh.visible = !vrShopOpen && (gameSettings.showVrHud || forceShowModal);
     if (!vrHudMesh.visible) return;
     vrHudClock += dt;
     if (vrHudClock < 0.12) return;
@@ -9317,6 +9421,7 @@
           cameraRig.position.set(0, 0, 0);
           cameraRig.rotation.set(0, 0, 0);
           vrHudMesh.visible = false;
+          vrMenuMesh.visible = false;
           if (xrVrSupported) document.getElementById('vrBanner').classList.add('show');
           onResize();
         });
@@ -9425,16 +9530,18 @@
       if (rightPad) {
         var rs = readXrStick(rightPad.axes);
         rx = rs[0];
+        var ry = rs[1];
         if (btnPressed(rightPad, 0, 0.30)) wantGun = true;            // Right Trigger -> Gun
         if (btnPressed(rightPad, 1, 0.40)) wantJump = true;           // Right Side Grip -> Jump
         wantConfirm = btnPressed(rightPad, 4);                        // A button -> Confirm / Buy / Jump
-        wantCam = btnPressed(rightPad, 5) || btnPressed(rightPad, 3); // B / Stick Press -> Cycle Camera
+        wantCam = btnPressed(rightPad, 5) || btnPressed(rightPad, 3); // B / R-Stick Press -> Cycle Camera
       }
     } else if (stdPad) {
       var sa = stdPad.axes || [];
       lx = sa[0] || 0;
       ly = sa[1] || 0;
       rx = sa[2] || 0;
+      var ry = sa[3] || 0;
       if (btnPressed(stdPad, 7, 0.30)) wantGun = true;
       if (btnPressed(stdPad, 6, 0.30)) wantRocket = true;
       if (btnPressed(stdPad, 5, 0.40)) wantJump = true;
@@ -9445,27 +9552,49 @@
       wantSettings = btnPressed(stdPad, 3) || btnPressed(stdPad, 9);
     }
 
-    // In-VR Quick Workshop browsing when vrShopOpen is true
+    // In-VR Full Upgrade Workshop menu navigation when vrShopOpen is true
     if (inXr && vrShopOpen) {
-      if (Math.abs(lx) > 0.45 && !vrShopStickLock) {
+      // Stop castle movement & weapon firing while browsing the VR upgrade menu
+      ['forward', 'back', 'left', 'right'].forEach(function (k) {
+        keys[k] = false; gpState[k] = false;
+        if (buttons[k]) buttons[k].classList.remove('pressed');
+      });
+      firing.gun = firing.rocket = false;
+      gpState.gun = gpState.rocket = false;
+
+      var navAxis = Math.abs(ly) > 0.42 ? ly : (Math.abs(lx) > 0.42 ? lx : (Math.abs(rx) > 0.42 ? rx : (typeof ry === 'number' && Math.abs(ry) > 0.42 ? ry : 0)));
+      if (navAxis !== 0 && !vrShopStickLock) {
         vrShopStickLock = true;
-        vrShopIdx += lx > 0 ? 1 : -1;
+        vrShopIdx += navAxis > 0 ? 1 : -1;
+        vrMenuDirty = true;
         sfx.play('click');
-      } else if (Math.abs(lx) < 0.25) {
+      } else if (navAxis === 0) {
         vrShopStickLock = false;
       }
-      if ((wantConfirm || wantGun) && !gpPrev.confirm) {
+      var doBuy = wantConfirm || wantGun;
+      if (doBuy && !gpPrev.confirm) {
         var items = getVrShopItems();
         if (items.length) items[((vrShopIdx % items.length) + items.length) % items.length].buy();
+        vrMenuDirty = true;
       }
-      gpPrev.confirm = wantConfirm || wantGun;
+      gpPrev.confirm = doBuy;
       if ((wantUpgrades && !gpPrev.upgrades) || (wantCam && !gpPrev.cam)) {
         vrShopOpen = false;
-        paused = false;
+        paused = vrShopWasPaused;
+        vrHudClock = 99;
         sfx.play('click');
+      }
+      if (wantSettings && !gpPrev.settings && activeSession) {
+        vrShopOpen = false;
+        paused = vrShopWasPaused;
+        activeSession.end().catch(function () {});
       }
       gpPrev.upgrades = wantUpgrades;
       gpPrev.cam = wantCam;
+      gpPrev.settings = wantSettings;
+      gpPrev.jump = wantJump;
+      gpPrev.target = wantTarget;
+      gpPrev.toggleHud = wantToggleHud;
       return;
     }
 
@@ -9528,7 +9657,14 @@
     if (wantUpgrades && !gpPrev.upgrades) {
       sfx.ensure(); sfx.play('click');
       if (inXr) {
-        if (!paused && !gameOver) { vrShopOpen = true; paused = true; vrShopIdx = 0; }
+        if (!gameOver && !castleDying) {
+          vrShopWasPaused = paused;
+          vrShopOpen = true;
+          paused = true;
+          vrShopIdx = 0;
+          vrMenuDirty = true;
+          vrHudClock = 99;
+        }
       } else {
         if (shopOpen) closeShop();
         else if (!paused && !gameOver) openShop(null);
@@ -9597,7 +9733,7 @@
       } catch (err) {}
     }
     applyGraphicsQuality(gameSettings.quality);
-    var cmIdx = 0; // default: Far 3rd-person camera
+    var cmIdx = 1; // default: Far & Steep camera
     for (var ci = 0; ci < CAMERA_MODES.length; ci++) {
       if (CAMERA_MODES[ci].id === gameSettings.camMode) { cmIdx = ci; break; }
     }
@@ -9870,7 +10006,7 @@
     { id: 'rpg',   label: 'RPG · Diablo Style', shortLabel: 'CAM: RPG',   dist: 34.0, height: 36.0, side: 24.0, lookAhead: 4.5,  lookY: 2.5, fov: 36, firstPerson: false, rpg: true },
     { id: 'fp',    label: '1st Person',         shortLabel: 'CAM: 1P',    dist: 0.0,  height: 6.4,  side: 0.0,  lookAhead: 36.0, lookY: 5.0, fov: 64, firstPerson: true,  rpg: false }
   ];
-  var camModeIdx = 0; // default: Far 3rd-person camera
+  var camModeIdx = 1; // default: Far & Steep camera
   var camDistMult = 1.0;
   var camFovBump = 0;
   var camFwd = new THREE.Vector3();
