@@ -163,14 +163,20 @@
     box-shadow: 0 4px 12px rgba(90,60,30,.22); display: flex; align-items: center; justify-content: center; touch-action: none;
   }
   .controls button.walk {
-    width: 118px; height: 68px; padding: 4px 0 6px; border-radius: 18px;
+    width: 136px; height: 62px; padding: 4px 0 6px; border-radius: 18px;
     flex-direction: column; gap: 0; line-height: 1.05;
   }
-  .controls button.walk .walk-arrow { font-size: 21px; font-weight: 950; }
-  .controls button.walk .walk-label { font-size: 15px; font-weight: 950; letter-spacing: .14em; }
+  .controls button.walk .walk-arrow { font-size: 20px; font-weight: 950; }
+  .controls button.walk .walk-label { font-size: 14px; font-weight: 950; letter-spacing: .12em; }
+  .controls .turn-row { display: flex; gap: 6px; width: 136px; }
+  .controls button.turn {
+    flex: 1; min-width: 0; height: 46px; padding: 0 4px; border-radius: 14px;
+    background: linear-gradient(160deg, rgba(255,244,214,.96), rgba(244,210,148,.96));
+    color: #5c3410; border-color: rgba(150,96,48,.5); font-size: 12px; font-weight: 950; letter-spacing: .04em;
+  }
   #forwardBtn { background: linear-gradient(160deg, rgba(214,240,190,.96), rgba(150,205,110,.96)); color: #33551f; border-color: rgba(90,140,60,.55); }
   #backBtn { background: linear-gradient(160deg, rgba(255,246,224,.96), rgba(242,214,168,.96)); }
-  #jumpBtn { width: 118px; height: 52px; background: linear-gradient(160deg, rgba(190,235,228,.96), rgba(110,195,190,.96)); color: #174f4a; border-color: rgba(50,130,125,.55); font-size: 15px; font-weight: 950; letter-spacing: .14em; }
+  #jumpBtn { width: 136px; height: 48px; background: linear-gradient(160deg, rgba(190,235,228,.96), rgba(110,195,190,.96)); color: #174f4a; border-color: rgba(50,130,125,.55); font-size: 14.5px; font-weight: 950; letter-spacing: .12em; }
   /* #soundBtn now lives inside #hudRight .hud-tools */
   #stageProgress { height: 6px; margin: 4px 0 1px; border-radius: 999px; overflow: hidden; background: rgba(60,38,18,.25); border: 1px solid rgba(255,255,255,.45); }
   #stageProgressFill { height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg,#f28c28,#e03a2e); transition: width .2s linear; }
@@ -340,9 +346,12 @@
     .controls { left: 9px; gap: 6px; }
     .controls .row { gap: 6px; }
     .controls button { min-width: 46px; height: 42px; padding: 0 8px; font-size: 12.5px; border-radius: 13px; }
-    .controls button.walk { width: 98px; height: 60px; border-radius: 16px; }
-    .controls button.walk .walk-arrow { font-size: 18px; }
-    .controls button.walk .walk-label { font-size: 13px; }
+    .controls button.walk { width: 112px; height: 54px; border-radius: 15px; }
+    .controls .turn-row { width: 112px; gap: 5px; }
+    .controls button.turn { height: 40px; font-size: 10.5px; border-radius: 12px; }
+    #jumpBtn { width: 112px; height: 42px; font-size: 13px; }
+    .controls button.walk .walk-arrow { font-size: 17px; }
+    .controls button.walk .walk-label { font-size: 12.5px; }
     #saveIndicator { top: calc(env(safe-area-inset-top, 0px) + 138px); right: 8px; }
     .overlay.wide { padding: 12px; }
     .overlay.wide .card { padding: 14px 12px 12px; }
@@ -414,6 +423,10 @@
 <div class="controls left">
   <button type="button" id="jumpBtn" aria-label="Jump: tap alone to jump in place, hold forward or back first to jump that way and dodge mortar shells">&#8679; JUMP</button>
   <button type="button" class="walk" id="forwardBtn" data-key="forward" aria-label="Hold to walk forward along the path"><span class="walk-arrow">&#9650;</span><span class="walk-label">FORWARD</span></button>
+  <div class="row turn-row">
+    <button type="button" class="turn" id="leftBtn" data-key="left" aria-label="Hold to turn castle left">&#9664; LEFT</button>
+    <button type="button" class="turn" id="rightBtn" data-key="right" aria-label="Hold to turn castle right">RIGHT &#9654;</button>
+  </div>
   <button type="button" class="walk" id="backBtn" data-key="back" aria-label="Hold to walk backward along the path"><span class="walk-arrow">&#9660;</span><span class="walk-label">BACK</span></button>
 </div>
 <div class="weapons">
@@ -1447,10 +1460,55 @@
   var curve = new THREE.CatmullRomCurve3(roadPts, true, 'centripetal');
   var curveLen = curve.getLength();
   var BRIDGE_T = 0.52;
+  // Rolling shallow hills & sloping zones along all 5 stages (height in world units, width in curve units)
+  var ROAD_HILLS = [
+    // Stage 1: Spring meadows — gentle rolling rises & sunny crest
+    { t: 0.036, h: 3.1, w: 34 },
+    { t: 0.095, h: 5.2, w: 46 },
+    { t: 0.155, h: 3.6, w: 36 },
+    // Stage 2: Summer forest — sweeping woodland ridges
+    { t: 0.245, h: 4.6, w: 42 },
+    { t: 0.315, h: 5.8, w: 48 },
+    { t: 0.372, h: 3.2, w: 34 },
+    // Stage 3: Autumn valley — golden hills flanking the river bridge at 0.52
+    { t: 0.445, h: 4.5, w: 42 },
+    { t: 0.568, h: 5.0, w: 40 },
+    // Stage 4: Desert dunes — undulating sand swells
+    { t: 0.642, h: 4.8, w: 44 },
+    { t: 0.715, h: 6.0, w: 50 },
+    { t: 0.772, h: 3.8, w: 36 },
+    // Stage 5: Winter highlands — snowy passes & alpine climbs
+    { t: 0.848, h: 5.0, w: 44 },
+    { t: 0.918, h: 6.2, w: 52 },
+    { t: 0.972, h: 3.4, w: 34 }
+  ];
   function circDistT(a, b) { var d = Math.abs(a - b) % 1; return Math.min(d, 1 - d); }
+  function roadHillHeight(t) {
+    // Keep river bridge zone flat so the wooden bridge arch spans cleanly over water
+    var bDist = circDistT(t, BRIDGE_T) * curveLen;
+    var riverMask = bDist < 22 ? 0 : (bDist < 42 ? (bDist - 22) / 20 : 1);
+    if (riverMask <= 0) return 0;
+    var h = 0;
+    for (var i = 0; i < ROAD_HILLS.length; i++) {
+      var rh = ROAD_HILLS[i];
+      var ds = circDistT(t, rh.t) * curveLen;
+      if (ds < rh.w * 3.2) h += rh.h * Math.exp(-(ds * ds) / (2 * rh.w * rh.w));
+    }
+    return h * riverMask;
+  }
+  function hillSideFalloff(side) {
+    var a = Math.abs(side);
+    if (a <= 3.6) return 1;
+    if (a >= 26.5) return 0;
+    return 0.5 * (1 + Math.cos(Math.PI * (a - 3.6) / 22.9));
+  }
+  function roadSlopeAt(t, side) {
+    return roadHillHeight(t) * hillSideFalloff(side);
+  }
   function bridgeBump(t) {
     var ds = circDistT(t, BRIDGE_T) * curveLen;
-    return 1.6 * Math.exp(-(ds * ds) / (2 * 5.4 * 5.4));
+    var bridgeArch = 1.6 * Math.exp(-(ds * ds) / (2 * 5.4 * 5.4));
+    return bridgeArch + roadHillHeight(t);
   }
   function frameAt(t) {
     var p = curve.getPointAt(((t % 1) + 1) % 1);
@@ -1463,7 +1521,7 @@
     var f = frameAt(t);
     return new THREE.Vector3(
       f.p.x + f.right.x * side,
-      (y || 0),
+      roadSlopeAt(t, side) + (y || 0),
       f.p.z + f.right.z * side
     );
   }
@@ -1650,6 +1708,55 @@
     }
   })();
 
+  // ---------- 3D contoured hillside embankment under sloping road zones ----------
+  (function buildRoadHillsideEmbankment() {
+    var N = 520;
+    var cross = [-27.5, -21.0, -14.5, -8.5, -4.0, 0.0, 4.0, 8.5, 14.5, 21.0, 27.5];
+    var cols = cross.length;
+    var pos = [], colArr = [], idx = [];
+    var cTmp = new THREE.Color();
+    for (var i = 0; i <= N; i++) {
+      var t = i / N;
+      var f = frameAt(t);
+      var hCenter = roadHillHeight(t);
+      var zi = Math.floor((t % 1) / 0.2) % 5;
+      var nextZi = (zi + 1) % 5;
+      var localT = ((t % 1) - zi * 0.2) / 0.2;
+      cTmp.setHex(ZONES[zi].patch);
+      if (localT > 0.88) {
+        cTmp.lerp(new THREE.Color(ZONES[nextZi].patch), (localT - 0.88) / 0.12);
+      }
+      for (var c = 0; c < cols; c++) {
+        var s = cross[c];
+        var fall = hillSideFalloff(s);
+        var y = hCenter > 0.04 ? (hCenter * fall - (fall < 0.05 ? 0.18 : 0.03)) : -0.18;
+        pos.push(f.p.x + f.right.x * s, y, f.p.z + f.right.z * s);
+        // Subtle sunlit crest highlight vs shaded lower slope
+        var shade = 0.94 + 0.10 * Math.min(1, y / 5.5);
+        colArr.push(Math.min(1, cTmp.r * shade), Math.min(1, cTmp.g * shade), Math.min(1, cTmp.b * shade));
+      }
+      if (i < N) {
+        for (var c2 = 0; c2 < cols - 1; c2++) {
+          var a = i * cols + c2;
+          var b = a + 1;
+          var d = a + cols;
+          var e = d + 1;
+          idx.push(a, d, b, b, d, e);
+        }
+      }
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0.0, flatShading: false
+    }));
+    m.receiveShadow = true;
+    world.add(m);
+  })();
+
   // ---------- road ribbon ----------
   function roadRibbon(width, yBase, color, tex) {
     var N = 1040, pos = [], idx = [], uv = [];
@@ -1685,7 +1792,7 @@
     if (circDistT(et, BRIDGE_T) < 0.02) continue;
     var eside = esi % 2 ? 2.85 : -2.85;
     var ep = posAt(et, eside, 0);
-    blob(rr(0.22, 0.34), pick([0xcbb894, 0xbfae94, 0xd8c8a8]), ep.x, 0.1, ep.z, world, { sy: 0.45, cast: false });
+    blob(rr(0.22, 0.34), pick([0xcbb894, 0xbfae94, 0xd8c8a8]), ep.x, ep.y + 0.1, ep.z, world, { sy: 0.45, cast: false });
   }
   // ---------- prop builders ----------
   var swayers = [];
@@ -1725,8 +1832,8 @@
     // smoke, birds and particles still animate).
   }
 
-  function pine(x, z, s, snow) {
-    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, Math.PI * 2);
+  function pine(x, z, s, snow, yBase) {
+    var g = new THREE.Group(); g.position.set(x, yBase || 0, z); g.rotation.y = rr(0, Math.PI * 2);
     var greens = snow ? [0x1d5c46, 0x256b52, 0x184f3c, 0x2c7a5c] : [0x17603c, 0x1d7046, 0x124f33, 0x237a4b, 0x2e8b57];
     var greenA = pick(greens), greenB = pick(greens);
     if (window.CastleWarriorModels) {
@@ -1745,8 +1852,8 @@
     world.add(g); addSway(g, 0.014);
     return g;
   }
-  function roundTree(x, z, s, palette) {
-    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, Math.PI * 2);
+  function roundTree(x, z, s, palette, yBase) {
+    var g = new THREE.Group(); g.position.set(x, yBase || 0, z); g.rotation.y = rr(0, Math.PI * 2);
     var colA = pick(palette), colB = pick(palette);
     if (window.CastleWarriorModels) {
       var inst = window.CastleWarriorModels.instantiate('nature_props', 'broadleaf_tree', {
@@ -1764,8 +1871,8 @@
     world.add(g); addSway(g, 0.022);
     return g;
   }
-  function rock(x, z, s, color, snow) {
-    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, 3);
+  function rock(x, z, s, color, snow, yBase) {
+    var g = new THREE.Group(); g.position.set(x, yBase || 0, z); g.rotation.y = rr(0, 3);
     if (window.CastleWarriorModels) {
       var bGeo = window.CastleWarriorModels.getGeometry('nature_props', 'boulder', 0);
       if (bGeo) {
@@ -2364,7 +2471,7 @@
       if (inRiver(p.x, p.z, radius)) continue;
       if (nearestZone(p.x, p.z) !== zoneIdx) continue;
       if (!spotFree(p.x, p.z, radius)) continue;
-      build(p.x, p.z, t, side);
+      build(p.x, p.z, t, side, p.y);
       register(p.x, p.z, radius);
       placedCount++;
     }
@@ -2373,23 +2480,23 @@
   var springPal = [0x57b84a, 0x74c95e, 0x3f9e4d];
   var autumnPal = [0xe0641f, 0xc94f1e, 0xa83e1f, 0xe8930c, 0xb85c33, 0xd9761f];
 
-  scatter(0, 40, 5.2, 15, 1.7, function (x, z) { roundTree(x, z, rr(0.85, 1.3), cherryPal); });
-  scatter(0, 28, 6, 16, 1.6, function (x, z) { pine(x, z, rr(0.8, 1.15), false); });
-  scatter(0, 28, 5.5, 15, 1.6, function (x, z) { roundTree(x, z, rr(0.8, 1.15), springPal); });
-  scatter(1, 96, 4.9, 17, 1.55, function (x, z) { pine(x, z, rr(0.9, 1.5), false); });
-  scatter(1, 32, 6, 15, 1.6, function (x, z) { roundTree(x, z, rr(0.9, 1.25), [0x237a4b, 0x2e8b57, 0x1d7046]); });
-  scatter(1, 28, 5, 13, 0.9, function (x, z) { rock(x, z, rr(0.5, 1.0), 0x8a9a8a, false); });
-  scatter(2, 62, 5.2, 16, 1.7, function (x, z) { roundTree(x, z, rr(0.85, 1.3), autumnPal); });
-  scatter(2, 24, 7, 16, 1.6, function (x, z) { pine(x, z, rr(0.85, 1.2), false); });
-  scatter(2, 28, 5, 13, 0.9, function (x, z) { rock(x, z, rr(0.5, 1.0), 0xa08a72, false); });
-  scatter(4, 62, 5.2, 16.5, 1.6, function (x, z) { pine(x, z, rr(0.9, 1.4), true); });
-  scatter(4, 42, 4.8, 13, 1.0, function (x, z) { rock(x, z, rr(0.6, 1.2), 0x9aa8b2, true); });
-  scatter(4, 52, 4.6, 15, 1.3, function (x, z) {
-    blob(rr(0.9, 1.7), 0xffffff, x, 0.12, z, world, { smooth: true, sy: 0.32, cast: false });
+  scatter(0, 40, 5.2, 15, 1.7, function (x, z, t, s, y) { roundTree(x, z, rr(0.85, 1.3), cherryPal, y); });
+  scatter(0, 28, 6, 16, 1.6, function (x, z, t, s, y) { pine(x, z, rr(0.8, 1.15), false, y); });
+  scatter(0, 28, 5.5, 15, 1.6, function (x, z, t, s, y) { roundTree(x, z, rr(0.8, 1.15), springPal, y); });
+  scatter(1, 96, 4.9, 17, 1.55, function (x, z, t, s, y) { pine(x, z, rr(0.9, 1.5), false, y); });
+  scatter(1, 32, 6, 15, 1.6, function (x, z, t, s, y) { roundTree(x, z, rr(0.9, 1.25), [0x237a4b, 0x2e8b57, 0x1d7046], y); });
+  scatter(1, 28, 5, 13, 0.9, function (x, z, t, s, y) { rock(x, z, rr(0.5, 1.0), 0x8a9a8a, false, y); });
+  scatter(2, 62, 5.2, 16, 1.7, function (x, z, t, s, y) { roundTree(x, z, rr(0.85, 1.3), autumnPal, y); });
+  scatter(2, 24, 7, 16, 1.6, function (x, z, t, s, y) { pine(x, z, rr(0.85, 1.2), false, y); });
+  scatter(2, 28, 5, 13, 0.9, function (x, z, t, s, y) { rock(x, z, rr(0.5, 1.0), 0xa08a72, false, y); });
+  scatter(4, 62, 5.2, 16.5, 1.6, function (x, z, t, s, y) { pine(x, z, rr(0.9, 1.4), true, y); });
+  scatter(4, 42, 4.8, 13, 1.0, function (x, z, t, s, y) { rock(x, z, rr(0.6, 1.2), 0x9aa8b2, true, y); });
+  scatter(4, 52, 4.6, 15, 1.3, function (x, z, t, s, y) {
+    blob(rr(0.9, 1.7), 0xffffff, x, (y || 0) + 0.12, z, world, { smooth: true, sy: 0.32, cast: false });
   });
 
-  function cactus(x, z, s) {
-    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, 3);
+  function cactus(x, z, s, yBase) {
+    var g = new THREE.Group(); g.position.set(x, yBase || 0, z); g.rotation.y = rr(0, 3);
     var green = pick([0x2e9d5c, 0x35a864, 0x27804f]);
     cyl(0.34 * s, 0.42 * s, 2.6 * s, 14, green, 0, 1.3 * s, 0, g, { flat: true });
     blob(0.34 * s, green, 0, 2.6 * s, 0, g, { smooth: true, sy: 0.8 });
@@ -2405,8 +2512,8 @@
     blob(0.11 * s, 0xe86a8a, -0.14 * s, 2.88 * s, -0.06 * s, g, { cast: false });
     world.add(g); addSway(g, 0.008);
   }
-  function palm(x, z, s) {
-    var g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rr(0, Math.PI * 2);
+  function palm(x, z, s, yBase) {
+    var g = new THREE.Group(); g.position.set(x, yBase || 0, z); g.rotation.y = rr(0, Math.PI * 2);
     if (window.CastleWarriorModels) {
       var inst = window.CastleWarriorModels.instantiate('nature_props', 'palm_tree', {
         theme: { main: 0x2e9d5c, accent: 0x38b86d }
@@ -2421,11 +2528,11 @@
     cyl(0.17 * s, 0.24 * s, 3.8 * s, 7, 0xa8763e, 0, 1.9 * s, 0, g);
     world.add(g); addSway(g, 0.016);
   }
-  scatter(3, 44, 5.4, 16, 1.2, function (x, z) { cactus(x, z, rr(0.8, 1.35)); });
-  scatter(3, 42, 6, 16, 1.6, function (x, z) { palm(x, z, rr(0.85, 1.2)); });
-  scatter(3, 46, 4.8, 15, 0.95, function (x, z) { rock(x, z, rr(0.55, 1.25), pick([0xb07a4a, 0x9c6a42, 0xc08a58]), false); });
-  scatter(3, 36, 7, 17, 2.2, function (x, z) {
-    blob(rr(1.8, 3.0), 0xecc678, x, 0.05, z, world, { smooth: true, sy: 0.22, cast: false });
+  scatter(3, 44, 5.4, 16, 1.2, function (x, z, t, s, y) { cactus(x, z, rr(0.8, 1.35), y); });
+  scatter(3, 42, 6, 16, 1.6, function (x, z, t, s, y) { palm(x, z, rr(0.85, 1.2), y); });
+  scatter(3, 46, 4.8, 15, 0.95, function (x, z, t, s, y) { rock(x, z, rr(0.55, 1.25), pick([0xb07a4a, 0x9c6a42, 0xc08a58]), false, y); });
+  scatter(3, 36, 7, 17, 2.2, function (x, z, t, s, y) {
+    blob(rr(1.8, 3.0), 0xecc678, x, (y || 0) + 0.05, z, world, { smooth: true, sy: 0.22, cast: false });
   });
 
   // ground details: flowers, fallen leaves, grass tufts (no shadow casting)
@@ -2609,7 +2716,7 @@
     }
     return Math.sqrt(best);
   }
-  // rolling hills (ellipsoids) so detail/trees can sit on the slopes
+  // rolling hills (ellipsoids) + road hillside embankments so detail/trees/villagers sit on the slopes
   var hills = [];
   function groundHeightAt(x, z) {
     var h = 0;
@@ -2622,6 +2729,16 @@
       if (q <= 0) continue;
       var y = -hl.h * 0.25 + hl.h * Math.sqrt(q);
       if (y > h) h = y;
+    }
+    var bestD2 = 27 * 27, bestT = -1;
+    for (var ri = 0; ri < roadSamples.length; ri++) {
+      var rdx = x - roadSamples[ri].x, rdz = z - roadSamples[ri].z;
+      var d2 = rdx * rdx + rdz * rdz;
+      if (d2 < bestD2) { bestD2 = d2; bestT = roadSamples[ri].t; }
+    }
+    if (bestT >= 0) {
+      var rh = roadSlopeAt(bestT, Math.sqrt(bestD2));
+      if (rh > h) h = rh;
     }
     return h;
   }
@@ -4147,6 +4264,7 @@
   var DECK_Y = 4.35;
   var STRIDE_A = 1.05;
   var castle = new THREE.Group();
+  castle.rotation.order = 'YXZ';
   castle.rotation.order = 'YXZ';
   var castleBody = new THREE.Group();
   castle.add(castleBody);
@@ -7699,8 +7817,9 @@
   };
   var buttons = {};
   document.querySelectorAll('.controls button').forEach(function (btn) {
-    buttons[btn.getAttribute('data-key')] = btn;
     var name = btn.getAttribute('data-key');
+    if (!name) return;
+    buttons[name] = btn;
     function press(e) { e.preventDefault(); sfx.ensure(); keys[name] = true; btn.classList.add('pressed'); }
     function release(e) { if (e) e.preventDefault(); keys[name] = false; btn.classList.remove('pressed'); }
     btn.addEventListener('pointerdown', press);
@@ -8431,9 +8550,10 @@
       var slope = (bridgeBump(u + 0.004) - bridgeBump(u - 0.004)) / (0.008 * curveLen);
       updateCastleYaw(dt);
       castle.position.set(f.p.x, 0.05 + bump + jumpHeightNow(), f.p.z);
+      var pitch = Math.atan(slope);
       castle.rotation.y = f.yaw + castleYawOffset;
-      castle.rotation.x = -Math.atan(slope);
-      castle.rotation.z = 0;
+      castle.rotation.x = -pitch * Math.cos(castleYawOffset);
+      castle.rotation.z = pitch * Math.sin(castleYawOffset);
       updateProgress();
       updateCastle(dt);
 
@@ -8447,7 +8567,7 @@
         tmpV.copy(castle.position).addScaledVector(camFwd, 2.4);
         tmpV.y = castle.position.y + cm.height;
         lookGoal.copy(tmpV).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = castle.position.y + cm.lookY;
+        lookGoal.y = castle.position.y + cm.lookY + slope * cm.lookAhead * 0.55;
         if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
         var kfp = 1 - Math.exp(-16.0 * dt);
         camPos.lerp(tmpV, kfp);
@@ -8458,9 +8578,9 @@
         var dNow = cm.dist * camDistMult;
         var hNow = cm.height * (0.9 + 0.1 * camDistMult);
         tmpV.copy(castle.position).addScaledVector(camFwd, -dNow);
-        tmpV.y = hNow + bump * 0.6;
+        tmpV.y = hNow + bump * 0.92;
         lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
-        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.45;
+        lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.45 + slope * 6.0;
         if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
         var kp = 1 - Math.exp(-4.2 * dt), kt = 1 - Math.exp(-5.0 * dt);
         camPos.lerp(tmpV, kp);
