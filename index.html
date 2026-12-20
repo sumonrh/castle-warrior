@@ -82,6 +82,24 @@
     background: rgba(60,166,96,.18); border: 1px solid rgba(46,139,82,.45);
     color: #1f6b3a; font-size: 9.5px; font-weight: 950; letter-spacing: .05em; vertical-align: middle;
   }
+  #vrBanner {
+    display: none; position: fixed; z-index: 14; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 14px);
+    transform: translateX(-50%); padding: 10px 16px; border-radius: 18px;
+    background: rgba(18,28,42,.90); border: 2px solid rgba(126,242,255,.72);
+    box-shadow: 0 10px 28px rgba(8,16,28,.45); color: #eef8ff;
+    align-items: center; gap: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  #vrBanner.show { display: flex; }
+  #vrBanner .vr-txt { font-size: 12.5px; font-weight: 850; line-height: 1.25; }
+  #vrBanner .vr-txt small { display: block; font-size: 10.5px; color: #9be8f5; font-weight: 700; }
+  #enterVrBtn {
+    border: 0; border-radius: 999px; padding: 10px 20px; cursor: pointer;
+    font: inherit; font-size: 14px; font-weight: 950; letter-spacing: .08em;
+    color: #0b1b28; background: linear-gradient(155deg, #8af4ff, #2ad4e8);
+    box-shadow: 0 4px 16px rgba(42,212,232,.45); white-space: nowrap;
+  }
+  #vrHudBtn { display: none; background: linear-gradient(155deg, rgba(138,244,255,.9), rgba(42,212,232,.9)) !important; color: #0a1f2e !important; border-color: rgba(138,244,255,.95) !important; }
+  body.xr-supported #vrHudBtn { display: inline-flex; align-items: center; justify-content: center; }
   .settings-list { display: flex; flex-direction: column; gap: 9px; margin: 6px 0 16px; text-align: left; }
   .setting-row {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -430,6 +448,7 @@
 </div>
 <div id="hudRight" aria-live="polite">
   <div class="hud-tools">
+    <button type="button" id="vrHudBtn" title="Enter full-screen Immersive VR on Meta Quest 3">VR</button>
     <button type="button" id="camBtn" title="Switch camera view (press C or B on Quest 3)">CAM: FAR</button>
     <button type="button" id="soundBtn" aria-pressed="true" title="Toggle sound effects">SFX ON</button>
     <button type="button" id="settingsBtn" aria-label="Open game settings" title="Game Settings (press O or Y on Quest 3)">&#9881; <span class="q-badge">Y</span></button>
@@ -445,6 +464,10 @@
   <button type="button" id="upgradeBtn" aria-label="Open the weapon workshop to spend coins on machine guns, gatling guns, rocket launchers, guided rockets, and armor">&#9650; UPGRADES <span class="q-badge">X</span></button>
 </div>
 <div id="camToast" aria-hidden="true">Camera: 3rd Person · Far</div>
+<div id="vrBanner" role="region" aria-label="Meta Quest VR Mode">
+  <div class="vr-txt">Meta Quest VR Ready<small>Full-screen 3D VR + Touch Plus Joysticks &amp; Triggers</small></div>
+  <button type="button" id="enterVrBtn">ENTER VR</button>
+</div>
 <div id="blocked">Road blocked — destroy the checkpost!</div>
 <div id="saveIndicator" aria-hidden="true">&#10003; Saved</div>
 <div id="questBar" aria-hidden="true">
@@ -1050,6 +1073,7 @@
   // ---------- renderer / scene ----------
   var container = document.getElementById('scene');
   var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.xr.enabled = true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
@@ -1061,7 +1085,10 @@
 
   var scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xcfe9ef, 105, 420);
-  var camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 1150);
+  var camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.25, 1150);
+  var cameraRig = new THREE.Group();
+  cameraRig.add(camera);
+  scene.add(cameraRig);
 
   // Studio-grade procedural IBL environment map via PMREMGenerator
   (function buildEnvMap() {
@@ -8933,22 +8960,23 @@
   function applyGraphicsQuality(q) {
     gameSettings.quality = (q === 'low' || q === 'medium' || q === 'high') ? q : 'high';
     var dpr = window.devicePixelRatio || 1;
+    var inXr = renderer.xr && renderer.xr.isPresenting;
     if (gameSettings.quality === 'low') {
-      renderer.setPixelRatio(Math.min(dpr, 1.0));
+      if (!inXr) renderer.setPixelRatio(Math.min(dpr, 1.0));
       renderer.shadowMap.enabled = false;
       sun.castShadow = false;
     } else if (gameSettings.quality === 'medium') {
-      renderer.setPixelRatio(Math.min(dpr, 1.35));
+      if (!inXr) renderer.setPixelRatio(Math.min(dpr, 1.35));
       renderer.shadowMap.enabled = true;
       sun.castShadow = true;
       renderer.shadowMap.needsUpdate = true;
     } else {
-      renderer.setPixelRatio(Math.min(dpr, 2.0));
+      if (!inXr) renderer.setPixelRatio(Math.min(dpr, 2.0));
       renderer.shadowMap.enabled = true;
       sun.castShadow = true;
       renderer.shadowMap.needsUpdate = true;
     }
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (!inXr) renderer.setSize(window.innerWidth, window.innerHeight);
     document.querySelectorAll('#settingQualityGroup .seg-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-q') === gameSettings.quality);
     });
@@ -9002,9 +9030,246 @@
       camBtn.innerHTML = getCamMode().shortLabel + ' <span class="q-badge">B</span>';
     }
   }
+  // ---------- Full-Screen WebXR Immersive VR (Meta Quest 3) + 3D VR HUD + Tracked Controllers ----------
+  var xrSession = null;
+  var xrSelectState = { left: false, right: false };
+  var xrSqueezeState = { left: false, right: false };
+  var vrShopOpen = false, vrShopIdx = 0, vrShopStickLock = false;
+  var vrHudCanvas = document.createElement('canvas');
+  vrHudCanvas.width = 1024; vrHudCanvas.height = 256;
+  var vrHudCtx = vrHudCanvas.getContext('2d');
+  var vrHudTex = new THREE.CanvasTexture(vrHudCanvas);
+  vrHudTex.colorSpace = THREE.SRGBColorSpace;
+  var vrHudMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.75, 0.44),
+    new THREE.MeshBasicMaterial({ map: vrHudTex, transparent: true, depthTest: false, depthWrite: false, fog: false })
+  );
+  vrHudMesh.position.set(0, 0.72, -2.15);
+  vrHudMesh.rotation.x = -0.22;
+  vrHudMesh.renderOrder = 999;
+  vrHudMesh.visible = false;
+  cameraRig.add(vrHudMesh);
+
+  // Tracked 3D Quest 3 controller handles + targeting rays
+  var vrControllers = [];
+  for (var xci = 0; xci < 2; xci++) {
+    var ctrl = renderer.xr.getController(xci);
+    var gripBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.024, 0.13, 10),
+      new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.45, metalness: 0.15 })
+    );
+    gripBody.rotation.x = Math.PI / 2.6;
+    ctrl.add(gripBody);
+    var ringCol = xci === 0 ? 0xff9a3e : 0x5ae2f2;
+    var ray = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0025, 0.0025, 1.4, 6),
+      new THREE.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.55, fog: false })
+    );
+    ray.rotation.x = Math.PI / 2;
+    ray.position.z = -0.7;
+    ctrl.add(ray);
+    cameraRig.add(ctrl);
+    vrControllers.push(ctrl);
+  }
+
+  function getVrShopItems() {
+    var items = [];
+    if (typeof WEAPONS !== 'undefined') {
+      WEAPONS.forEach(function (w) {
+        if (ownedWeapons[w.id]) return;
+        items.push({
+          label: w.name + ' (' + w.price + 'c)',
+          canBuy: isWeaponUnlocked(w) && coinsBalance >= w.price,
+          locked: !isWeaponUnlocked(w),
+          buy: function () { buyWeapon(w.id); }
+        });
+      });
+    }
+    if (armorLevel < ARMOR_MAX) {
+      var ac = armorCost();
+      items.push({
+        label: 'Armor Lv.' + (armorLevel + 1) + ' (' + ac + 'c)',
+        canBuy: coinsBalance >= ac, locked: false,
+        buy: function () { buyArmor(); }
+      });
+    }
+    var lc = legRepairCost();
+    if (lc > 0) {
+      items.push({
+        label: 'Repair Legs (' + lc + 'c)',
+        canBuy: coinsBalance > 0, locked: false,
+        buy: function () { buyLegRepair(); }
+      });
+    }
+    if (!items.length) {
+      items.push({ label: 'All Available Upgrades Owned!', canBuy: false, locked: false, buy: function () {} });
+    }
+    return items;
+  }
+
+  var vrHudClock = 0;
+  function updateVrHud(dt) {
+    var presenting = !!(renderer.xr && renderer.xr.isPresenting);
+    vrHudMesh.visible = presenting;
+    if (!presenting) return;
+    vrHudClock += dt;
+    if (vrHudClock < 0.12) return;
+    vrHudClock = 0;
+
+    var ctx = vrHudCtx, W = vrHudCanvas.width, H = vrHudCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    // Frosted dark HUD card
+    ctx.fillStyle = 'rgba(16, 24, 36, 0.80)';
+    ctx.strokeStyle = 'rgba(126, 242, 255, 0.62)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(10, 10, W - 20, H - 20, 26);
+    else ctx.rect(10, 10, W - 20, H - 20);
+    ctx.fill(); ctx.stroke();
+
+    // Row 1: HP Bar + Stage + Difficulty + Score / Coins / Gate / Camera
+    var hpPct = Math.max(0, Math.min(1, castleHp / Math.max(1, CASTLE_MAX_HP)));
+    ctx.fillStyle = '#d8f4ff';
+    ctx.font = '900 26px system-ui, sans-serif';
+    ctx.fillText('HP ' + Math.ceil(castleHp) + '/' + CASTLE_MAX_HP, 32, 54);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(215, 32, 230, 24);
+    ctx.fillStyle = hpPct > 0.5 ? '#48c774' : hpPct > 0.25 ? '#f2a828' : '#e03a2e';
+    ctx.fillRect(215, 32, Math.round(230 * hpPct), 24);
+
+    ctx.fillStyle = '#ffe9a8';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('Stage ' + (currentStage + 1) + '/5 · ' + STAGE_DEFS[currentStage].name + ' · ' + diffCfg().name, 470, 54);
+
+    // Row 2: Combat & Progress metrics
+    var gateM = Math.max(0, Math.round(forwardDistTo(STAGE_DEFS[currentStage].finish)));
+    var pStatus = !pursuerActive ? 'Standby' : Math.max(0, Math.round(pursuerGap)) + 'm';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 23px system-ui, sans-serif';
+    ctx.fillText(
+      '★ ' + score + '    ✕ ' + destroyedStage + '/' + stageEnemyCount(currentStage) +
+      '    Coins: ' + coinsBalance + '    Gate: ' + gateM + 'm    ' +
+      PURSUERS[currentStage].name + ': ' + pStatus + '    ' + getCamMode().shortLabel,
+      32, 98
+    );
+
+    // Row 3: Active Modal / VR Workshop / Target Status Banner
+    ctx.fillStyle = 'rgba(126, 242, 255, 0.14)';
+    ctx.fillRect(26, 114, W - 52, 68);
+    ctx.font = '900 25px system-ui, sans-serif';
+    if (vrShopOpen) {
+      var items = getVrShopItems();
+      vrShopIdx = ((vrShopIdx % items.length) + items.length) % items.length;
+      var cur = items[vrShopIdx];
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillText('WORKSHOP (' + (vrShopIdx + 1) + '/' + items.length + '):  ' + cur.label + (cur.locked ? ' [LOCKED]' : cur.canBuy ? '  — Press [A] to BUY' : ' [NEED COINS]'), 42, 157);
+    } else if (document.getElementById('gameOver').classList.contains('show')) {
+      ctx.fillStyle = '#ff8a7a';
+      ctx.fillText('CASTLE FALLEN — Press [A] to Retry Stage · [Y] to Exit VR', 42, 157);
+    } else if (document.getElementById('stageComplete').classList.contains('show')) {
+      ctx.fillStyle = '#8af4b2';
+      ctx.fillText('STAGE CLEAR! — Press [A] for Next Stage · [X] Workshop', 42, 157);
+    } else if (document.getElementById('victory').classList.contains('show')) {
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillText('VICTORY! ALL 5 STAGES CLEAR — Press [A] to Play Again', 42, 157);
+    } else if (document.getElementById('chestReward').classList.contains('show')) {
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillText('BOSS CHEST OPENED! — Press [A] to Claim & Continue', 42, 157);
+    } else if (document.getElementById('cardChoice').classList.contains('show')) {
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillText('CHOOSE UPGRADE CARD — Press [A] to Pick Upgrade', 42, 157);
+    } else if (currentTarget) {
+      ctx.fillStyle = '#8af4ff';
+      ctx.fillText('TARGET: ' + currentTarget.name + '  (' + Math.max(0, Math.ceil(currentTarget.hp)) + ' HP)' + (overheated > 0 ? '  [GUN OVERHEATED]' : rocketTimer <= 0 ? '  [ROCKET READY]' : ''), 42, 157);
+    } else {
+      ctx.fillStyle = '#c8e8f5';
+      ctx.fillText(blockedBy ? 'BLOCKED BY ' + blockedBy.name.toUpperCase() + ' — BLAST IT OPEN!' : 'ROAD CLEAR — PUSH L-STICK FORWARD TO ADVANCE!', 42, 157);
+    }
+
+    // Row 4: Quest 3 Touch Plus Button Guide
+    ctx.fillStyle = '#9be8f5';
+    ctx.font = '800 20px system-ui, sans-serif';
+    ctx.fillText('[L-Stick] Move & Turn   [RT] Gun   [LT] Rocket   [R-Grip] Jump   [L-Grip] Target   [B] Camera   [X] Shop   [Y] Exit VR', 32, 222);
+    vrHudTex.needsUpdate = true;
+  }
+
+  function enterVrSession() {
+    if (!navigator.xr) {
+      // Fallback: request standard fullscreen on non-WebXR browsers
+      var el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+      return;
+    }
+    sfx.ensure();
+    if (xrSession) {
+      xrSession.end().catch(function () {});
+      return;
+    }
+    var btn = document.getElementById('enterVrBtn');
+    if (btn) btn.textContent = 'STARTING VR...';
+    function startWithOpts(opts) {
+      return navigator.xr.requestSession('immersive-vr', opts);
+    }
+    startWithOpts({ optionalFeatures: ['local-floor', 'bounded-floor'] })
+      .catch(function () { return startWithOpts({ optionalFeatures: ['local'] }); })
+      .then(function (session) {
+        xrSession = session;
+        xrSelectState.left = xrSelectState.right = false;
+        xrSqueezeState.left = xrSqueezeState.right = false;
+        vrShopOpen = false;
+        try { renderer.xr.setReferenceSpaceType('local-floor'); } catch (e) {}
+        renderer.xr.setSession(session);
+        document.getElementById('vrBanner').classList.remove('show');
+        applyInputMode();
+        if (btn) btn.textContent = 'ENTER VR';
+        session.addEventListener('selectstart', function (ev) {
+          var h = ev.inputSource && ev.inputSource.handedness;
+          if (h === 'left') xrSelectState.left = true;
+          else xrSelectState.right = true;
+        });
+        session.addEventListener('selectend', function (ev) {
+          var h = ev.inputSource && ev.inputSource.handedness;
+          if (h === 'left') xrSelectState.left = false;
+          else xrSelectState.right = false;
+        });
+        session.addEventListener('squeezestart', function (ev) {
+          var h = ev.inputSource && ev.inputSource.handedness;
+          if (h === 'left') xrSqueezeState.left = true;
+          else xrSqueezeState.right = true;
+        });
+        session.addEventListener('squeezeend', function (ev) {
+          var h = ev.inputSource && ev.inputSource.handedness;
+          if (h === 'left') xrSqueezeState.left = false;
+          else xrSqueezeState.right = false;
+        });
+        session.addEventListener('end', function () {
+          xrSession = null;
+          xrSelectState.left = xrSelectState.right = false;
+          xrSqueezeState.left = xrSqueezeState.right = false;
+          vrShopOpen = false;
+          cameraRig.position.set(0, 0, 0);
+          cameraRig.rotation.set(0, 0, 0);
+          vrHudMesh.visible = false;
+          if (xrVrSupported) document.getElementById('vrBanner').classList.add('show');
+          onResize();
+        });
+      })
+      .catch(function (err) {
+        if (btn) btn.textContent = 'ENTER VR';
+        setStatus('VR session could not start: ' + (err && err.message ? err.message : 'check headset permission'));
+      });
+  }
+  document.getElementById('enterVrBtn').addEventListener('click', enterVrSession);
+  document.getElementById('vrHudBtn').addEventListener('click', enterVrSession);
+
   if (navigator.xr && typeof navigator.xr.isSessionSupported === 'function') {
     navigator.xr.isSessionSupported('immersive-vr').then(function (ok) {
-      if (ok) { xrVrSupported = true; applyInputMode(); }
+      if (ok) {
+        xrVrSupported = true;
+        document.body.classList.add('xr-supported');
+        document.getElementById('vrBanner').classList.add('show');
+        applyInputMode();
+      }
     }).catch(function () {});
   }
   window.addEventListener('gamepadconnected', function (e) {
@@ -9018,24 +9283,50 @@
     if (!gp || !gp.buttons || idx >= gp.buttons.length) return false;
     var b = gp.buttons[idx];
     if (!b) return false;
-    return b.pressed || (typeof b.value === 'number' && b.value > (thresh || 0.45));
+    return b.pressed || (typeof b.value === 'number' && b.value > (thresh || 0.4));
+  }
+  function readXrStick(axes) {
+    if (!axes || !axes.length) return [0, 0];
+    // Meta Quest 3 WebXR xr-standard puts thumbstick on axes[2], axes[3]; fallback to axes[0], axes[1]
+    if (axes.length >= 4 && (Math.abs(axes[2]) > 0.02 || Math.abs(axes[3]) > 0.02 || (Math.abs(axes[0]) < 0.02 && Math.abs(axes[1]) < 0.02))) {
+      return [axes[2] || 0, axes[3] || 0];
+    }
+    return [axes[0] || 0, axes[1] || 0];
   }
   function pollQuestControllers() {
-    if (!navigator.getGamepads) return;
-    var pads;
-    try { pads = navigator.getGamepads(); } catch (err) { return; }
-    if (!pads) return;
-
     var leftPad = null, rightPad = null, stdPad = null;
-    for (var i = 0; i < pads.length; i++) {
-      var gp = pads[i];
-      if (!gp || !gp.connected) continue;
-      var id = (gp.id || '').toLowerCase();
-      if (gp.hand === 'left' || id.indexOf('left') >= 0) leftPad = gp;
-      else if (gp.hand === 'right' || id.indexOf('right') >= 0) rightPad = gp;
-      else if (!stdPad) stdPad = gp;
+    var inXr = !!(renderer.xr && renderer.xr.isPresenting);
+    var activeSession = inXr ? (renderer.xr.getSession() || xrSession) : null;
+
+    // 1) PRIMARY on Meta Quest 3: read official WebXR XRInputSource gamepads!
+    if (activeSession && activeSession.inputSources) {
+      for (var xi = 0; xi < activeSession.inputSources.length; xi++) {
+        var src = activeSession.inputSources[xi];
+        if (!src || !src.gamepad) continue;
+        if (src.handedness === 'left') leftPad = src.gamepad;
+        else if (src.handedness === 'right') rightPad = src.gamepad;
+        else if (!stdPad) stdPad = src.gamepad;
+      }
     }
-    if (!leftPad && !rightPad && !stdPad) {
+    // 2) Fallback: navigator.getGamepads() for desktop / Bluetooth / flat-window gamepads
+    if (!leftPad && !rightPad && !stdPad && navigator.getGamepads) {
+      try {
+        var pads = navigator.getGamepads();
+        if (pads) {
+          for (var i = 0; i < pads.length; i++) {
+            var gp = pads[i];
+            if (!gp || !gp.connected) continue;
+            var id = (gp.id || '').toLowerCase();
+            if (gp.hand === 'left' || id.indexOf('left') >= 0) leftPad = gp;
+            else if (gp.hand === 'right' || id.indexOf('right') >= 0) rightPad = gp;
+            else if (!stdPad) stdPad = gp;
+          }
+        }
+      } catch (err) {}
+    }
+
+    var hasAny = !!(leftPad || rightPad || stdPad || xrSelectState.left || xrSelectState.right || xrSqueezeState.left || xrSqueezeState.right);
+    if (!hasAny) {
       if (gpActive) {
         ['forward', 'back', 'left', 'right'].forEach(function (k) {
           if (gpState[k]) { keys[k] = false; if (buttons[k]) buttons[k].classList.remove('pressed'); gpState[k] = false; }
@@ -9048,47 +9339,69 @@
     }
     gpActive = true;
     var lx = 0, ly = 0, rx = 0;
-    var wantGun = false, wantRocket = false;
-    var wantJump = false, wantTarget = false, wantCam = false, wantUpgrades = false, wantSettings = false, wantConfirm = false;
+    var wantGun = xrSelectState.right, wantRocket = xrSelectState.left;
+    var wantJump = xrSqueezeState.right, wantTarget = xrSqueezeState.left;
+    var wantCam = false, wantUpgrades = false, wantSettings = false, wantConfirm = false;
 
     if (leftPad || rightPad) {
-      // Split-hand Meta Quest 3 Touch Plus controllers (WebXR / Oculus Browser mapping)
+      // Official Meta Quest 3 Touch Plus xr-standard mapping:
+      // buttons[0]=Trigger, [1]=Side Grip, [3]=Thumbstick Press, [4]=X(left)/A(right), [5]=Y(left)/B(right)
       if (leftPad) {
-        var la = leftPad.axes || [];
-        var useXrAxes = la.length >= 4 && (Math.abs(la[2]) > 0.02 || Math.abs(la[3]) > 0.02 || (Math.abs(la[0]) < 0.02 && Math.abs(la[1]) < 0.02));
-        lx = useXrAxes ? (la[2] || 0) : (la[0] || 0);
-        ly = useXrAxes ? (la[3] || 0) : (la[1] || 0);
-        wantRocket = btnPressed(leftPad, 0, 0.35);           // Left Trigger -> Rocket
-        wantTarget = btnPressed(leftPad, 1, 0.45);           // Left Side Grip -> Cycle Target
-        wantUpgrades = btnPressed(leftPad, 4) || btnPressed(leftPad, 2); // X button -> Upgrades
-        wantSettings = btnPressed(leftPad, 5) || btnPressed(leftPad, 3); // Y / Menu -> Settings
+        var ls = readXrStick(leftPad.axes);
+        lx = ls[0]; ly = ls[1];
+        if (btnPressed(leftPad, 0, 0.30)) wantRocket = true;          // Left Trigger -> Rocket
+        if (btnPressed(leftPad, 1, 0.40)) wantTarget = true;          // Left Side Grip -> Cycle Target
+        wantUpgrades = btnPressed(leftPad, 4) || btnPressed(leftPad, 2); // X button -> Workshop
+        wantSettings = btnPressed(leftPad, 5) || btnPressed(leftPad, 3); // Y / Stick Press -> Settings / Exit VR
       }
       if (rightPad) {
-        var ra = rightPad.axes || [];
-        var useXrR = ra.length >= 4 && (Math.abs(ra[2]) > 0.02 || Math.abs(ra[0]) < 0.02);
-        rx = useXrR ? (ra[2] || 0) : (ra[0] || 0);
-        wantGun = btnPressed(rightPad, 0, 0.35);             // Right Trigger -> Gun
-        wantJump = btnPressed(rightPad, 1, 0.45);            // Right Side Grip -> Jump
-        wantConfirm = btnPressed(rightPad, 4);               // A button -> Confirm / Secondary Jump
-        wantCam = btnPressed(rightPad, 5);                   // B button -> Cycle Camera / Close modal
+        var rs = readXrStick(rightPad.axes);
+        rx = rs[0];
+        if (btnPressed(rightPad, 0, 0.30)) wantGun = true;            // Right Trigger -> Gun
+        if (btnPressed(rightPad, 1, 0.40)) wantJump = true;           // Right Side Grip -> Jump
+        wantConfirm = btnPressed(rightPad, 4);                        // A button -> Confirm / Buy / Jump
+        wantCam = btnPressed(rightPad, 5) || btnPressed(rightPad, 3); // B / Stick Press -> Cycle Camera
       }
     } else if (stdPad) {
-      // Unified standard gamepad (Quest 3 Browser 2D flat-window combined controller mapping)
       var sa = stdPad.axes || [];
       lx = sa[0] || 0;
       ly = sa[1] || 0;
       rx = sa[2] || 0;
-      wantGun = btnPressed(stdPad, 7, 0.35);                 // RT -> Gun
-      wantRocket = btnPressed(stdPad, 6, 0.35);              // LT -> Rocket
-      wantJump = btnPressed(stdPad, 5, 0.45);                // R-Grip / RB -> Jump
-      wantTarget = btnPressed(stdPad, 4, 0.45);              // L-Grip / LB -> Cycle Target
-      wantConfirm = btnPressed(stdPad, 0);                   // A -> Confirm / Secondary Jump
-      wantCam = btnPressed(stdPad, 1);                       // B -> Cycle Camera / Close modal
-      wantUpgrades = btnPressed(stdPad, 2);                  // X -> Upgrades
-      wantSettings = btnPressed(stdPad, 3) || btnPressed(stdPad, 9); // Y / Menu -> Settings
+      if (btnPressed(stdPad, 7, 0.30)) wantGun = true;
+      if (btnPressed(stdPad, 6, 0.30)) wantRocket = true;
+      if (btnPressed(stdPad, 5, 0.40)) wantJump = true;
+      if (btnPressed(stdPad, 4, 0.40)) wantTarget = true;
+      wantConfirm = btnPressed(stdPad, 0);
+      wantCam = btnPressed(stdPad, 1);
+      wantUpgrades = btnPressed(stdPad, 2);
+      wantSettings = btnPressed(stdPad, 3) || btnPressed(stdPad, 9);
     }
 
-    var dz = 0.24;
+    // In-VR Quick Workshop browsing when vrShopOpen is true
+    if (inXr && vrShopOpen) {
+      if (Math.abs(lx) > 0.45 && !vrShopStickLock) {
+        vrShopStickLock = true;
+        vrShopIdx += lx > 0 ? 1 : -1;
+        sfx.play('click');
+      } else if (Math.abs(lx) < 0.25) {
+        vrShopStickLock = false;
+      }
+      if ((wantConfirm || wantGun) && !gpPrev.confirm) {
+        var items = getVrShopItems();
+        if (items.length) items[((vrShopIdx % items.length) + items.length) % items.length].buy();
+      }
+      gpPrev.confirm = wantConfirm || wantGun;
+      if ((wantUpgrades && !gpPrev.upgrades) || (wantCam && !gpPrev.cam)) {
+        vrShopOpen = false;
+        paused = false;
+        sfx.play('click');
+      }
+      gpPrev.upgrades = wantUpgrades;
+      gpPrev.cam = wantCam;
+      return;
+    }
+
+    var dz = 0.22;
     var nextMove = {
       forward: ly < -dz,
       back: ly > dz,
@@ -9115,7 +9428,7 @@
       if (wantRocket) sfx.ensure();
     }
     // Edge-triggered actions
-    var doJump = wantJump || (wantConfirm && !paused && !shopOpen && !settingsOpen);
+    var doJump = wantJump || (wantConfirm && !paused && !shopOpen && !settingsOpen && !gameOver);
     if (doJump && !gpPrev.jump) {
       sfx.ensure();
       if (jumpBtn) { jumpBtn.classList.add('pressed'); setTimeout(function () { jumpBtn.classList.remove('pressed'); }, 150); }
@@ -9123,7 +9436,7 @@
     }
     gpPrev.jump = doJump;
 
-    if (wantConfirm && !gpPrev.confirm && paused) {
+    if (wantConfirm && !gpPrev.confirm && (paused || gameOver)) {
       var primary = document.querySelector('.overlay.show button');
       if (primary) primary.click();
     }
@@ -9146,15 +9459,23 @@
 
     if (wantUpgrades && !gpPrev.upgrades) {
       sfx.ensure(); sfx.play('click');
-      if (shopOpen) closeShop();
-      else if (!paused && !gameOver) openShop(null);
+      if (inXr) {
+        if (!paused && !gameOver) { vrShopOpen = true; paused = true; vrShopIdx = 0; }
+      } else {
+        if (shopOpen) closeShop();
+        else if (!paused && !gameOver) openShop(null);
+      }
     }
     gpPrev.upgrades = wantUpgrades;
 
     if (wantSettings && !gpPrev.settings) {
       sfx.ensure(); sfx.play('click');
-      if (settingsOpen) closeSettingsModal();
-      else if (!shopOpen) openSettingsModal();
+      if (inXr && activeSession) {
+        activeSession.end().catch(function () {});
+      } else {
+        if (settingsOpen) closeSettingsModal();
+        else if (!shopOpen) openSettingsModal();
+      }
     }
     gpPrev.settings = wantSettings;
   }
@@ -9493,6 +9814,7 @@
   }
 
   function onResize() {
+    if (renderer.xr && renderer.xr.isPresenting) return;
     var w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h);
     camera.aspect = w / h;
@@ -9510,9 +9832,9 @@
   var elapsed = 0;
   var saveClock = 0;
   var tmpV = new THREE.Vector3();
+  var vrRigYaw = 0, vrRigInit = false;
 
   function animate() {
-    requestAnimationFrame(animate);
     try {
       var nowMs = performance.now();
       var dt = Math.max(0, Math.min((nowMs - lastNow) / 1000, 0.05));
@@ -9607,15 +9929,16 @@
       updateProgress();
       if (!castleDying) updateCastle(dt);
 
-      // camera: proper centered third-person follow OR first-person command view (press C to cycle)
+      // camera: proper centered third-person follow OR first-person command view (desktop + WebXR stereo VR!)
       var cm = getCamMode();
+      var inXrNow = !!(renderer.xr && renderer.xr.isPresenting);
       castle.visible = !cm.firstPerson;
       var lookGoal = new THREE.Vector3();
+      var desiredYaw = cm.firstPerson ? (f.yaw + castleYawOffset) : (f.yaw + castleYawOffset * 0.34);
       if (cm.firstPerson) {
-        var fpYaw = f.yaw + castleYawOffset;
-        camFwd.set(Math.sin(fpYaw), 0, Math.cos(fpYaw));
+        camFwd.set(Math.sin(desiredYaw), 0, Math.cos(desiredYaw));
         tmpV.copy(castle.position).addScaledVector(camFwd, 2.4);
-        tmpV.y = castle.position.y + cm.height;
+        tmpV.y = castle.position.y + cm.height - (inXrNow ? 1.55 : 0);
         lookGoal.copy(tmpV).addScaledVector(camFwd, cm.lookAhead);
         lookGoal.y = castle.position.y + cm.lookY + slope * cm.lookAhead * 0.55;
         if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
@@ -9623,12 +9946,11 @@
         camPos.lerp(tmpV, kfp);
         camTarget.lerp(lookGoal, kfp);
       } else {
-        var tpYaw = f.yaw + castleYawOffset * 0.34;
-        camFwd.set(Math.sin(tpYaw), 0, Math.cos(tpYaw));
-        var dNow = cm.dist * camDistMult;
-        var hNow = cm.height * (0.9 + 0.1 * camDistMult);
+        camFwd.set(Math.sin(desiredYaw), 0, Math.cos(desiredYaw));
+        var dNow = cm.dist * (inXrNow ? 0.85 : camDistMult);
+        var hNow = cm.height * (inXrNow ? 0.78 : (0.9 + 0.1 * camDistMult));
         tmpV.copy(castle.position).addScaledVector(camFwd, -dNow);
-        tmpV.y = hNow + bump * 0.92;
+        tmpV.y = hNow + bump * 0.92 - (inXrNow ? 1.55 : 0);
         lookGoal.copy(castle.position).addScaledVector(camFwd, cm.lookAhead);
         lookGoal.y = cm.lookY + bump + jumpHeightNow() * 0.45 + slope * 6.0;
         if (!camInit) { camPos.copy(tmpV); camTarget.copy(lookGoal); camInit = true; }
@@ -9636,14 +9958,29 @@
         camPos.lerp(tmpV, kp);
         camTarget.lerp(lookGoal, kt);
       }
-      camera.position.copy(camPos);
-      if (shake > 0.003 && gameSettings.cameraShake) {
-        var shk = cm.firstPerson ? shake * 0.45 : shake;
-        camera.position.x += (Math.random() - 0.5) * shk * 1.5;
-        camera.position.y += (Math.random() - 0.5) * shk * 1.1;
-        camera.position.z += (Math.random() - 0.5) * shk * 1.5;
+      if (inXrNow) {
+        // Stereo 6DoF WebXR VR mode: move/orient cameraRig (level horizon for comfort); headset drives camera pose!
+        cameraRig.position.copy(camPos);
+        if (!vrRigInit) { vrRigYaw = desiredYaw; vrRigInit = true; }
+        var dyaw = desiredYaw - vrRigYaw;
+        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+        vrRigYaw += dyaw * Math.min(1, dt * (cm.firstPerson ? 12 : 4.5));
+        cameraRig.rotation.set(0, vrRigYaw + Math.PI, 0);
+      } else {
+        vrRigInit = false;
+        cameraRig.position.set(0, 0, 0);
+        cameraRig.rotation.set(0, 0, 0);
+        camera.position.copy(camPos);
+        if (shake > 0.003 && gameSettings.cameraShake) {
+          var shk = cm.firstPerson ? shake * 0.45 : shake;
+          camera.position.x += (Math.random() - 0.5) * shk * 1.5;
+          camera.position.y += (Math.random() - 0.5) * shk * 1.1;
+          camera.position.z += (Math.random() - 0.5) * shk * 1.5;
+        }
+        camera.lookAt(camTarget);
       }
-      camera.lookAt(camTarget);
+      updateVrHud(dt);
       updateCombat(dt);
       skyGroup.position.set(castle.position.x, 0, castle.position.z);
       if (!reducedMotion) {
@@ -9734,7 +10071,7 @@
     }
   };
   applySaveAndStart(); // continue from the local save, or start fresh
-  requestAnimationFrame(animate);
+  renderer.setAnimationLoop(animate);
 })();
 </script>
 </body>
