@@ -471,7 +471,8 @@
 <div id="blocked">Road blocked — destroy the checkpost!</div>
 <div id="saveIndicator" aria-hidden="true">&#10003; Saved</div>
 <div id="questBar" aria-hidden="true">
-  <span class="qb-item"><span class="qb-key">L-STICK</span> Move &amp; Turn</span>
+  <span class="qb-item"><span class="qb-key">L-STICK</span> Move</span>
+  <span class="qb-item"><span class="qb-key">R-STICK</span> Turn</span>
   <span class="qb-item"><span class="qb-key">RT</span> Gun</span>
   <span class="qb-item"><span class="qb-key">LT</span> Rocket</span>
   <span class="qb-item"><span class="qb-key">R-GRIP</span> Jump</span>
@@ -489,8 +490,8 @@
   <button type="button" id="jumpBtn" aria-label="Jump: tap alone to jump in place, hold forward or back first to jump that way and dodge mortar shells"><span>&#8679; JUMP</span><span class="q-badge">R-GRIP</span></button>
   <button type="button" class="walk" id="forwardBtn" data-key="forward" aria-label="Hold to walk forward along the path"><span class="walk-arrow">&#9650;</span><span class="walk-label">FORWARD</span><span class="q-badge">L-STICK &#9650;</span></button>
   <div class="row turn-row">
-    <button type="button" class="turn" id="leftBtn" data-key="left" aria-label="Hold to turn castle left"><span>&#9664; LEFT</span><span class="q-badge">L-STK &#9664;</span></button>
-    <button type="button" class="turn" id="rightBtn" data-key="right" aria-label="Hold to turn castle right"><span>RIGHT &#9654;</span><span class="q-badge">L-STK &#9654;</span></button>
+    <button type="button" class="turn" id="leftBtn" data-key="left" aria-label="Hold to turn castle left"><span>&#9664; LEFT</span><span class="q-badge">R-STK &#9664;</span></button>
+    <button type="button" class="turn" id="rightBtn" data-key="right" aria-label="Hold to turn castle right"><span>RIGHT &#9654;</span><span class="q-badge">R-STK &#9654;</span></button>
   </div>
   <button type="button" class="walk" id="backBtn" data-key="back" aria-label="Hold to walk backward along the path"><span class="walk-arrow">&#9660;</span><span class="walk-label">BACK</span><span class="q-badge">L-STICK &#9660;</span></button>
 </div>
@@ -9254,8 +9255,8 @@
 
     // Row 4: Quest 3 Touch Plus Button Guide
     ctx.fillStyle = '#9be8f5';
-    ctx.font = '800 19px system-ui, sans-serif';
-    ctx.fillText('[L-Stick] Move/Turn  [RT] Gun  [LT] Rocket  [R-Grip] Jump  [L-Grip] Target  [B] Cam  [X] Shop  [L3] Hide HUD  [Y] Exit VR', 26, 222);
+    ctx.font = '800 18.5px system-ui, sans-serif';
+    ctx.fillText('[L-Stick] Move  [R-Stick] Turn  [RT] Gun  [LT] Rocket  [R-Grip] Jump  [L-Grip] Target  [B] Cam  [X] Shop  [L3] HUD  [Y] Exit', 22, 222);
     vrHudTex.needsUpdate = true;
   }
 
@@ -9341,7 +9342,7 @@
   window.addEventListener('gamepadconnected', function (e) {
     if (e.gamepad && (e.gamepad.hand === 'left' || e.gamepad.hand === 'right' || /oculus|quest|meta|touch|openxr|xr/i.test(e.gamepad.id || ''))) {
       applyInputMode();
-      setStatus('Meta Quest 3 controllers detected — L-Stick move/turn, RT gun, LT rocket, R-Grip jump!');
+      setStatus('Meta Quest 3 controllers detected — L-Stick move, R-Stick turn, RT gun, LT rocket, R-Grip jump!');
     }
   });
 
@@ -9472,8 +9473,8 @@
     var nextMove = {
       forward: ly < -dz,
       back: ly > dz,
-      left: lx < -dz || rx < -dz,
-      right: lx > dz || rx > dz
+      left: rx < -dz,
+      right: rx > dz
     };
     ['forward', 'back', 'left', 'right'].forEach(function (k) {
       if (nextMove[k] !== gpState[k]) {
