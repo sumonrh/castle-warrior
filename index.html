@@ -647,6 +647,10 @@
         <div><span class="s-label">On-Screen Controls</span><span class="s-sub">Walk, jump &amp; fire buttons</span></div>
         <button type="button" class="toggle-btn on" id="settingTouchBtn">SHOW</button>
       </div>
+      <div class="setting-row">
+        <div><span class="s-label">VR HUD Overlay</span><span class="s-sub">Top HUD in VR (L-Stick click to toggle)</span></div>
+        <button type="button" class="toggle-btn on" id="settingVrHudBtn">SHOW</button>
+      </div>
     </div>
     <div class="btnrow">
       <button type="button" id="closeSettingsBtn">Done</button>
@@ -8938,6 +8942,7 @@
     cameraShake: true,
     volume: 100,
     showTouchControls: true,
+    showVrHud: true,
     inputMode: 'auto'
   };
   var settingsOpen = false, settingsWasPaused = false, camToastTimer = null;
@@ -8987,7 +8992,7 @@
   var xrVrSupported = false;
   var gpActive = false;
   var gpState = { forward: false, back: false, left: false, right: false, gun: false, rocket: false };
-  var gpPrev = { jump: false, cam: false, upgrades: false, settings: false, target: false, confirm: false };
+  var gpPrev = { jump: false, cam: false, upgrades: false, settings: false, target: false, confirm: false, toggleHud: false };
 
   function hasQuestGamepad() {
     if (!navigator.getGamepads) return false;
@@ -9041,11 +9046,11 @@
   var vrHudTex = new THREE.CanvasTexture(vrHudCanvas);
   vrHudTex.colorSpace = THREE.SRGBColorSpace;
   var vrHudMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.75, 0.44),
+    new THREE.PlaneGeometry(1.52, 0.34),
     new THREE.MeshBasicMaterial({ map: vrHudTex, transparent: true, depthTest: false, depthWrite: false, fog: false })
   );
-  vrHudMesh.position.set(0, 0.72, -2.15);
-  vrHudMesh.rotation.x = -0.22;
+  vrHudMesh.position.set(0, 2.25, -2.35);
+  vrHudMesh.rotation.x = 0.28;
   vrHudMesh.renderOrder = 999;
   vrHudMesh.visible = false;
   cameraRig.add(vrHudMesh);
@@ -9110,8 +9115,19 @@
   var vrHudClock = 0;
   function updateVrHud(dt) {
     var presenting = !!(renderer.xr && renderer.xr.isPresenting);
-    vrHudMesh.visible = presenting;
-    if (!presenting) return;
+    if (!presenting) { vrHudMesh.visible = false; return; }
+    // Keep VR HUD anchored cleanly at the TOP edge of the player's actual eye height (seated or standing)
+    var eyeY = (camera.position && isFinite(camera.position.y)) ? camera.position.y : 1.35;
+    vrHudMesh.position.set(0, eyeY + 0.92, -2.35);
+    vrHudMesh.rotation.set(0.28, 0, 0);
+    var forceShowModal = vrShopOpen ||
+      document.getElementById('gameOver').classList.contains('show') ||
+      document.getElementById('stageComplete').classList.contains('show') ||
+      document.getElementById('victory').classList.contains('show') ||
+      document.getElementById('chestReward').classList.contains('show') ||
+      document.getElementById('cardChoice').classList.contains('show');
+    vrHudMesh.visible = gameSettings.showVrHud || forceShowModal;
+    if (!vrHudMesh.visible) return;
     vrHudClock += dt;
     if (vrHudClock < 0.12) return;
     vrHudClock = 0;
@@ -9188,8 +9204,8 @@
 
     // Row 4: Quest 3 Touch Plus Button Guide
     ctx.fillStyle = '#9be8f5';
-    ctx.font = '800 20px system-ui, sans-serif';
-    ctx.fillText('[L-Stick] Move & Turn   [RT] Gun   [LT] Rocket   [R-Grip] Jump   [L-Grip] Target   [B] Camera   [X] Shop   [Y] Exit VR', 32, 222);
+    ctx.font = '800 19px system-ui, sans-serif';
+    ctx.fillText('[L-Stick] Move/Turn  [RT] Gun  [LT] Rocket  [R-Grip] Jump  [L-Grip] Target  [B] Cam  [X] Shop  [L3] Hide HUD  [Y] Exit VR', 26, 222);
     vrHudTex.needsUpdate = true;
   }
 
@@ -9341,7 +9357,7 @@
     var lx = 0, ly = 0, rx = 0;
     var wantGun = xrSelectState.right, wantRocket = xrSelectState.left;
     var wantJump = xrSqueezeState.right, wantTarget = xrSqueezeState.left;
-    var wantCam = false, wantUpgrades = false, wantSettings = false, wantConfirm = false;
+    var wantCam = false, wantUpgrades = false, wantSettings = false, wantConfirm = false, wantToggleHud = false;
 
     if (leftPad || rightPad) {
       // Official Meta Quest 3 Touch Plus xr-standard mapping:
@@ -9351,8 +9367,9 @@
         lx = ls[0]; ly = ls[1];
         if (btnPressed(leftPad, 0, 0.30)) wantRocket = true;          // Left Trigger -> Rocket
         if (btnPressed(leftPad, 1, 0.40)) wantTarget = true;          // Left Side Grip -> Cycle Target
+        wantToggleHud = btnPressed(leftPad, 3);                       // Left Thumbstick Click (L3) -> Toggle VR HUD
         wantUpgrades = btnPressed(leftPad, 4) || btnPressed(leftPad, 2); // X button -> Workshop
-        wantSettings = btnPressed(leftPad, 5) || btnPressed(leftPad, 3); // Y / Stick Press -> Settings / Exit VR
+        wantSettings = btnPressed(leftPad, 5);                        // Y button -> Settings / Exit VR
       }
       if (rightPad) {
         var rs = readXrStick(rightPad.axes);
@@ -9468,6 +9485,14 @@
     }
     gpPrev.upgrades = wantUpgrades;
 
+    if (wantToggleHud && !gpPrev.toggleHud) {
+      sfx.ensure(); sfx.play('click');
+      gameSettings.showVrHud = !gameSettings.showVrHud;
+      syncSettingsUi();
+      saveSettings();
+    }
+    gpPrev.toggleHud = wantToggleHud;
+
     if (wantSettings && !gpPrev.settings) {
       sfx.ensure(); sfx.play('click');
       if (inXr && activeSession) {
@@ -9496,6 +9521,8 @@
     if (volLabel) volLabel.textContent = gameSettings.volume + '%';
     var touchBtn = document.getElementById('settingTouchBtn');
     if (touchBtn) { touchBtn.textContent = gameSettings.showTouchControls ? 'SHOW' : 'HIDE'; touchBtn.classList.toggle('on', gameSettings.showTouchControls); }
+    var vrHudBtn = document.getElementById('settingVrHudBtn');
+    if (vrHudBtn) { vrHudBtn.textContent = gameSettings.showVrHud ? 'SHOW' : 'HIDE'; vrHudBtn.classList.toggle('on', gameSettings.showVrHud); }
     document.body.classList.toggle('hide-touch-ui', !gameSettings.showTouchControls);
     applyInputMode();
   }
@@ -9512,6 +9539,7 @@
             if (typeof s.cameraShake === 'boolean') gameSettings.cameraShake = s.cameraShake;
             if (typeof s.volume === 'number') gameSettings.volume = Math.max(0, Math.min(100, Math.round(s.volume)));
             if (typeof s.showTouchControls === 'boolean') gameSettings.showTouchControls = s.showTouchControls;
+            if (typeof s.showVrHud === 'boolean') gameSettings.showVrHud = s.showVrHud;
             if (s.inputMode === 'auto' || s.inputMode === 'desktop' || s.inputMode === 'touch' || s.inputMode === 'quest3') gameSettings.inputMode = s.inputMode;
           }
         }
@@ -9592,6 +9620,11 @@
   });
   document.getElementById('settingTouchBtn').addEventListener('click', function () {
     gameSettings.showTouchControls = !gameSettings.showTouchControls;
+    syncSettingsUi();
+    saveSettings();
+  });
+  document.getElementById('settingVrHudBtn').addEventListener('click', function () {
+    gameSettings.showVrHud = !gameSettings.showVrHud;
     syncSettingsUi();
     saveSettings();
   });
