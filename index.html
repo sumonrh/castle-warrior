@@ -6462,11 +6462,166 @@
     showBanner('STAGE ' + (stageIdx + 1) + ' / 5  \u00b7  ' + dc.name.toUpperCase() + '  ' + stars, st.name, st.objective);
   }
 
+  // ---------- Age-of-Empires-style realistic building destruction, physical debris & rubble ----------
+  var debrisList = [];
+  var debrisStoneGeo = new THREE.DodecahedronGeometry(0.46, 0);
+  var debrisTimberGeo = new THREE.BoxGeometry(1.55, 0.22, 0.24);
+  var debrisShingleGeo = new THREE.BoxGeometry(0.68, 0.12, 0.56);
+  var BUILDING_KINDS = { checkpost: true, shielded: true, boss: true, tower: true, mortar: true };
+
+  function spawnDebrisBurst(origin, count, spreadX, spreadZ, minY, maxY, speedXZ, speedY, colors, groundY, yaw) {
+    var cosY = Math.cos(yaw || 0), sinY = Math.sin(yaw || 0);
+    for (var i = 0; i < count; i++) {
+      var kind = i % 3;
+      var geo = kind === 0 ? debrisStoneGeo : (kind === 1 ? debrisTimberGeo : debrisShingleGeo);
+      var col = colors[i % colors.length];
+      var m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+        color: col, roughness: 0.9, metalness: 0.04, flatShading: true, transparent: true, opacity: 1
+      }));
+      var lx = rr(-spreadX, spreadX), lz = rr(-spreadZ, spreadZ);
+      var wx = origin.x + lx * cosY + lz * sinY;
+      var wz = origin.z - lx * sinY + lz * cosY;
+      m.position.set(wx, origin.y + rr(minY, maxY), wz);
+      m.rotation.set(rr(0, 6.28), rr(0, 6.28), rr(0, 6.28));
+      var sc = kind === 0 ? rr(0.65, 1.45) : rr(0.75, 1.3);
+      m.scale.set(sc, sc * (kind === 0 ? rr(0.7, 1.1) : 1), sc);
+      m.castShadow = false;
+      m.receiveShadow = true;
+      scene.add(m);
+      var ang = Math.atan2(wx - origin.x + rr(-0.4, 0.4), wz - origin.z + rr(-0.4, 0.4));
+      var spd = rr(speedXZ * 0.35, speedXZ);
+      debrisList.push({
+        mesh: m,
+        vel: new THREE.Vector3(Math.sin(ang) * spd, rr(speedY * 0.45, speedY), Math.cos(ang) * spd),
+        spin: new THREE.Vector3(rr(-5.5, 5.5), rr(-4.0, 4.0), rr(-5.5, 5.5)),
+        groundY: (groundY != null ? groundY : origin.y) + 0.22 * sc,
+        life: rr(2.4, 4.2),
+        maxLife: 4.2,
+        bounces: 0
+      });
+    }
+  }
+
+  function spawnDustRing(origin, radiusX, radiusZ, count, yaw, puffSize) {
+    var cosY = Math.cos(yaw || 0), sinY = Math.sin(yaw || 0);
+    var dustCols = [0xcbbba0, 0xb8a68a, 0x9c8b74, 0xd8cbb4];
+    for (var i = 0; i < count; i++) {
+      var a = (i / count) * Math.PI * 2 + rr(-0.18, 0.18);
+      var lx = Math.cos(a) * radiusX * rr(0.72, 1.08);
+      var lz = Math.sin(a) * radiusZ * rr(0.72, 1.08);
+      var wx = origin.x + lx * cosY + lz * sinY;
+      var wz = origin.z - lx * sinY + lz * cosY;
+      var outX = Math.cos(a) * cosY + Math.sin(a) * sinY;
+      var outZ = -Math.cos(a) * sinY + Math.sin(a) * cosY;
+      spawnParticle(
+        new THREE.Vector3(wx, origin.y + rr(0.25, 1.15), wz),
+        new THREE.Vector3(outX * rr(2.2, 5.2), rr(0.8, 2.4), outZ * rr(2.2, 5.2)),
+        dustCols[i % dustCols.length],
+        rr((puffSize || 2.2) * 0.8, (puffSize || 2.2) * 1.45),
+        rr(1.3, 2.3),
+        -0.55,
+        true
+      );
+    }
+  }
+
+  function createBuildingRubble(e) {
+    if (e.rubble) {
+      e.rubble.visible = true;
+      e.rubble.scale.set(1, 0.05, 1);
+      return e.rubble;
+    }
+    var th = ENEMY_THEMES[e.zone] || ENEMY_THEMES[0];
+    var stoneCol = th.stone || 0x8a867e;
+    var darkCol = 0x4c4640;
+    var woodCol = 0x3b2a1e;
+    var roofCol = th.roof || 0x8a4236;
+    var rg = new THREE.Group();
+    rg.position.copy(e.spawnPos);
+    rg.rotation.set(0, e.spawnYaw, 0);
+
+    function addMound(x, z, rx, ry, rz, col) {
+      var m = new THREE.Mesh(debrisStoneGeo, mat(col, { flat: true, rough: 0.94 }));
+      m.position.set(x, ry * 0.42, z);
+      m.scale.set(rx * 2.1, ry * 1.45, rz * 2.1);
+      m.rotation.y = rr(0, 6.28);
+      m.receiveShadow = true;
+      rg.add(m);
+    }
+    function addBeam(x, y, z, len, rx, ry, rz) {
+      var m = new THREE.Mesh(debrisTimberGeo, mat(woodCol, { flat: true, rough: 0.92 }));
+      m.position.set(x, y, z);
+      m.scale.set(len, 1.1, 1.1);
+      m.rotation.set(rx, ry, rz);
+      m.receiveShadow = true;
+      rg.add(m);
+    }
+    function addBrokenWall(x, z, w, h, d, col) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col, { flat: true, rough: 0.92 }));
+      m.position.set(x, h * 0.45, z);
+      m.rotation.set(rr(-0.08, 0.08), rr(-0.12, 0.12), rr(-0.14, 0.14));
+      m.receiveShadow = true;
+      rg.add(m);
+    }
+
+    if (e.kind === 'checkpost' || e.kind === 'shielded') {
+      // Keep the road center (|x| < 4.2) completely clear; build breached fortress ruins flanking both sides!
+      [-1, 1].forEach(function (sd) {
+        addMound(sd * 5.6, 0.1, 2.2, 1.35, 1.9, darkCol);
+        addMound(sd * 7.8, 0.2, 1.9, 1.05, 1.6, stoneCol);
+        addBrokenWall(sd * 6.0, 0.1, 2.4, 1.7, 1.8, stoneCol);
+        addBeam(sd * 5.2, 0.75, -0.7, 1.8, 0.25, rr(0, 3), sd * 0.42);
+        // Shattered curtain wall remnants extending outward
+        for (var wx = 10.2; wx <= 23.0; wx += 4.2) {
+          addMound(sd * wx, 0.15, 2.1, rr(0.8, 1.3), 1.5, wx % 8 < 4 ? stoneCol : darkCol);
+          addBrokenWall(sd * wx, 0.15, rr(2.2, 3.2), rr(0.9, 1.7), 1.45, stoneCol);
+          if (wx > 13 && wx < 17) addMound(sd * wx, -0.3, 1.3, 0.85, 1.1, roofCol);
+        }
+      });
+      // Subtle flat scorch mark on cleared road center
+      flatDisc(3.2, 0x3a322c, 0, 0.15, 0, rg, { sy: 0.7, cast: false });
+    } else if (e.kind === 'boss') {
+      // Leave road center & treasure chest area clear; massive smoldering citadel ruins flanking & behind!
+      [-1, 1].forEach(function (sd) {
+        addMound(sd * 7.8, 0.2, 3.4, 2.2, 2.9, darkCol);
+        addMound(sd * 11.4, 0.6, 2.9, 1.65, 2.4, stoneCol);
+        addMound(sd * 15.6, 0.5, 3.1, 2.0, 2.8, darkCol);
+        addBrokenWall(sd * 7.6, 0.2, 3.6, 2.9, 3.1, stoneCol);
+        addBrokenWall(sd * 15.6, 0.5, 3.0, 2.6, 2.8, stoneCol);
+        addMound(sd * 8.4, -0.8, 1.8, 1.1, 1.5, roofCol);
+        addBeam(sd * 7.2, 1.3, -1.6, 2.5, 0.35, rr(0, 3), sd * 0.48);
+        addBeam(sd * 14.8, 1.1, -1.2, 2.2, -0.25, rr(0, 3), -sd * 0.35);
+      });
+      // Rear shattered keep rubble behind chest
+      addMound(0, 5.4, 4.4, 2.1, 2.6, darkCol);
+      addBrokenWall(-2.6, 5.6, 2.8, 2.5, 2.2, stoneCol);
+      addBrokenWall(2.6, 5.6, 2.8, 2.3, 2.2, stoneCol);
+      flatDisc(4.8, 0x352c26, 0, 0.16, -0.4, rg, { sy: 0.8, cast: false });
+    } else {
+      // Watchtower / Mortar rubble pile
+      addMound(0, 0, 2.3, 1.25, 2.2, darkCol);
+      addMound(0.8, 0.4, 1.5, 0.95, 1.4, stoneCol);
+      addMound(-0.7, -0.5, 1.4, 0.85, 1.3, roofCol);
+      addBrokenWall(0, 0, 1.8, 1.0, 1.6, stoneCol);
+      addBeam(0.3, 0.75, 0.1, 2.2, 0.38, 0.7, 0.55);
+      addBeam(-0.4, 0.65, -0.3, 1.9, -0.32, 2.1, -0.42);
+    }
+
+    rg.scale.set(1, 0.05, 1);
+    world.add(rg);
+    e.rubble = rg;
+    return rg;
+  }
+
   function killEnemy(e) {
     e.alive = false;
     if (manualTarget === e) manualTarget = null;
     e.hp = 0;
     e.collapse = 0.0001;
+    e.collapseStage = 0;
+    e.collapseDir = (Math.random() < 0.5 ? -1 : 1);
+    e.collapseTiltAxis = rr(-0.35, 0.35);
+    e.rubbleSmokeLeft = BUILDING_KINDS[e.kind] ? 11.0 : 0;
     if (!e.wave) { destroyedStage++; totalDestroyed++; }
     var mult = streakMult();
     var distToCastle = castle.position.distanceTo(e.group.position);
@@ -6502,19 +6657,50 @@
     e.cannons.forEach(function (cn) { cn.group.visible = false; cn.flash.visible = false; cn.charge.visible = false; cn.state = 'wait'; });
     e.group.children.forEach(function (child) { if (child.isSprite) child.visible = false; });
     var center = enemyCenter(e);
-    burst(center, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 34, 8.5, 0.34, 0.9, 9, false);
-    burst(center, [0x8a7a68, 0x6e5a48, 0xb59a68], 22, 6, 0.42, 1.25, 11, false);
-    burst(center.clone().add(new THREE.Vector3(0, 1, 0)), [0x5a4a3a, 0x8a7a68], 14, 2.6, 2.6, 1.8, -1.2, true);
-    flashLight.position.copy(center);
-    flashLight.intensity = 60;
-    shake = Math.max(shake, reducedMotion ? 0.05 : 0.32);
-    e.parts.forEach(function (part) {
-      var out = (part.center ? part.center.clone() : part.pos.clone()); out.y = 0;
-      if (out.lengthSq() < 0.2) out.set(rr(-1, 1), 0, rr(-1, 1));
-      out.normalize();
-      part.vel.set(out.x * rr(1.2, 3.2), rr(1.2, 3.6), out.z * rr(1.2, 3.2));
-      part.angVel.set(rr(-2.4, 2.4), rr(-1.4, 1.4), rr(-2.4, 2.4));
-    });
+    var th = ENEMY_THEMES[e.zone] || ENEMY_THEMES[0];
+    var debCols = [th.stone || 0x8a8278, 0x5c534a, 0x4a3525, th.roof || 0x9c4838];
+    var basePos = e.spawnPos.clone();
+
+    if (BUILDING_KINDS[e.kind]) {
+      e.group.rotation.order = 'YXZ';
+      createBuildingRubble(e);
+      if (e.kind === 'boss') {
+        // Epic initial breach blast + wide ground dust shockwave + flying masonry
+        burst(center, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 42, 11, 0.45, 1.1, 10, false);
+        spawnDustRing(basePos, 15.5, 6.0, 26, e.spawnYaw, 3.8);
+        spawnDebrisBurst(basePos, 28, 9.5, 3.8, 2.0, 10.5, 10.5, 11.5, debCols, basePos.y, e.spawnYaw);
+        shake = Math.max(shake, reducedMotion ? 0.08 : 0.48);
+      } else if (e.kind === 'checkpost' || e.kind === 'shielded') {
+        // Gatehouse fracture blast + wide wall-length dust ring + masonry/timber burst
+        burst(center, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 30, 8.5, 0.38, 0.95, 9, false);
+        spawnDustRing(basePos, 18.0, 3.2, 22, e.spawnYaw, 3.0);
+        spawnDebrisBurst(basePos, 22, 10.0, 2.0, 1.5, 6.8, 8.5, 9.5, debCols, basePos.y, e.spawnYaw);
+        shake = Math.max(shake, reducedMotion ? 0.06 : 0.34);
+      } else {
+        // Watchtower / Mortar structural crack + splinter burst + base dust ring
+        burst(center, [0xffd23e, 0xf28c28, 0xe03a2e], 22, 6.5, 0.34, 0.85, 8, false);
+        spawnDustRing(basePos, 3.4, 3.4, 14, e.spawnYaw, 2.3);
+        spawnDebrisBurst(basePos, 16, 2.0, 2.0, 1.2, 6.5, 6.8, 8.5, debCols, basePos.y, e.spawnYaw);
+        shake = Math.max(shake, reducedMotion ? 0.05 : 0.24);
+      }
+      flashLight.position.copy(center);
+      flashLight.intensity = e.kind === 'boss' ? 85 : 60;
+    } else {
+      // Non-building units (sapper, drone, generator): snappy mechanical shatter
+      burst(center, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 30, 8.0, 0.32, 0.85, 9, false);
+      spawnDebrisBurst(center, 12, 1.2, 1.2, 0.2, 1.4, 7.5, 8.0, [0x4a4f55, 0x8a5a36, 0xc93830], basePos.y, e.spawnYaw);
+      burst(center.clone().add(new THREE.Vector3(0, 1, 0)), [0x5a4a3a, 0x8a7a68], 12, 2.4, 2.2, 1.4, -1.1, true);
+      flashLight.position.copy(center);
+      flashLight.intensity = 55;
+      shake = Math.max(shake, reducedMotion ? 0.04 : 0.24);
+      e.parts.forEach(function (part) {
+        var out = (part.center ? part.center.clone() : part.pos.clone()); out.y = 0;
+        if (out.lengthSq() < 0.2) out.set(rr(-1, 1), 0, rr(-1, 1));
+        out.normalize();
+        part.vel.set(out.x * rr(1.5, 3.5), rr(1.5, 4.0), out.z * rr(1.5, 3.5));
+        part.angVel.set(rr(-3.0, 3.0), rr(-2.0, 2.0), rr(-3.0, 3.0));
+      });
+    }
     e.label.style.display = 'none';
     var droppedCoins = e.kind !== 'boss' ? dropCoins(e, bonusCoins) : 0;
     if (closeKill && bonusCoins > 0) {
@@ -6887,9 +7073,13 @@
     e.barrageTimer = 3 * dc.mortarIntervalMult;
     e.healTarget = null;
     e.collapse = 0;
+    e.collapseStage = 0;
+    e.rubbleSmokeLeft = 0;
     e.group.position.copy(e.spawnPos);
     e.group.rotation.set(0, e.spawnYaw, 0);
+    e.group.scale.set(1, 1, 1);
     e.group.visible = !e.dormant;
+    if (e.rubble) e.rubble.visible = false;
     if (e.core) e.core.visible = true;
     if (e.ring) e.ring.visible = true;
     if (e.rotors) e.rotors.forEach(function (r) { r.visible = true; });
@@ -6923,6 +7113,11 @@
     projectiles = [];
     particles.forEach(function (pt) { scene.remove(pt.mesh); });
     particles = [];
+    debrisList.forEach(function (db) {
+      scene.remove(db.mesh);
+      if (db.mesh.material && db.mesh.material.dispose) db.mesh.material.dispose();
+    });
+    debrisList = [];
     damageNums.forEach(function (dn) { dn.el.remove(); });
     damageNums = [];
   }
@@ -7720,29 +7915,223 @@
       }
     }
 
-    // collapse animation, then clear the wreck from the road
+    // Age-of-Empires-style heavy structural collapse & smoldering ruins
     enemies.forEach(function (e) {
+      // Gentle post-destruction smoke wisps rising from rubble ruins
+      if (!e.alive && e.collapse === 0 && e.rubble && e.rubble.visible && e.rubbleSmokeLeft > 0) {
+        e.rubbleSmokeLeft -= dt;
+        if (Math.random() < dt * (e.kind === 'boss' ? 4.5 : 2.2)) {
+          var sx = e.kind === 'boss' ? (Math.random() < 0.5 ? rr(-11, -5.5) : rr(5.5, 11)) :
+            (e.kind === 'checkpost' || e.kind === 'shielded') ? (Math.random() < 0.5 ? rr(-12, -5.0) : rr(5.0, 12)) : rr(-1.5, 1.5);
+          var cosY = Math.cos(e.spawnYaw), sinY = Math.sin(e.spawnYaw);
+          spawnParticle(
+            new THREE.Vector3(e.spawnPos.x + sx * cosY, e.spawnPos.y + rr(0.6, 1.5), e.spawnPos.z - sx * sinY),
+            new THREE.Vector3(rr(-0.4, 0.4), rr(1.2, 2.2), rr(-0.4, 0.4)),
+            Math.random() < 0.35 ? 0x5a5048 : 0x8e8376,
+            rr(1.3, 2.3), rr(1.6, 2.6), -0.35, true
+          );
+        }
+      }
       if (e.alive || e.collapse === 0) return;
       e.collapse += dt;
-      e.parts.forEach(function (part) {
-        part.vel.y -= 13 * dt;
-        part.obj.position.addScaledVector(part.vel, dt);
-        if (part.obj.position.y < -1.6) part.obj.position.y = -1.6;
-        part.obj.rotation.x += part.angVel.x * dt;
-        part.obj.rotation.y += part.angVel.y * dt;
-        part.obj.rotation.z += part.angVel.z * dt;
-      });
-      if (e.collapse > 0.35 && e.collapse < 1.5 && Math.random() < 0.5) {
-        burst(e.group.position.clone().add(new THREE.Vector3(rr(-2, 2), rr(0.5, 2.5), rr(-1.5, 1.5))),
-          [0x8a7a68, 0x6e5a48], 2, 1.2, 1.9, 1.4, -0.8, true);
-      }
-      if (e.collapse > 1.7) {
-        e.group.visible = false;
-        e.collapse = 0;
-        burst(e.group.position.clone().add(new THREE.Vector3(0, 0.6, 0)),
-          [0xc9ae7e, 0xffffff], 12, 3.4, 0.3, 0.7, 6, false);
+      var t = e.collapse;
+      var th = ENEMY_THEMES[e.zone] || ENEMY_THEMES[0];
+      var debCols = [th.stone || 0x8a8278, 0x5c534a, 0x4a3525, th.roof || 0x9c4838];
+
+      if (e.kind === 'boss') {
+        // 3.1s colossal 5-tower citadel collapse with staged chain-reaction blasts
+        var dur = 3.1;
+        var p = Math.min(1, t / dur);
+        var sinkP = Math.max(0, (t - 0.25) / (dur - 0.25));
+        var shudder = (1 - p) * 0.42;
+        e.group.position.set(
+          e.spawnPos.x + Math.sin(t * 48) * shudder,
+          e.spawnPos.y - sinkP * sinkP * 22.5,
+          e.spawnPos.z + Math.cos(t * 41) * shudder
+        );
+        e.group.rotation.set(
+          sinkP * 0.14,
+          e.spawnYaw + Math.sin(t * 26) * shudder * 0.015,
+          e.collapseDir * sinkP * sinkP * 0.16
+        );
+        e.group.scale.set(1 + sinkP * 0.04, Math.max(0.32, 1 - sinkP * 0.56), 1 + sinkP * 0.04);
+        if (e.rubble) {
+          var rp = Math.min(1, Math.max(0, (t - 0.55) / 1.4));
+          e.rubble.scale.set(1, 0.05 + rp * 0.95, 1);
+        }
+        // Staged secondary blasts across outer & central keeps
+        if (e.collapseStage === 0 && t > 0.65) {
+          e.collapseStage = 1;
+          var cosB = Math.cos(e.spawnYaw), sinB = Math.sin(e.spawnYaw);
+          [-9.5, 9.5].forEach(function (bx) {
+            var bp = new THREE.Vector3(e.spawnPos.x + bx * cosB, e.spawnPos.y + 6.0, e.spawnPos.z - bx * sinB);
+            burst(bp, [0xffd23e, 0xf28c28, 0xe03a2e], 24, 9, 0.4, 0.9, 9, false);
+          });
+          spawnDustRing(e.spawnPos, 17.5, 7.0, 22, e.spawnYaw, 4.2);
+          spawnDebrisBurst(e.spawnPos, 22, 13.5, 4.2, 3.0, 11.0, 10.0, 10.5, debCols, e.spawnPos.y, e.spawnYaw);
+          shake = Math.max(shake, reducedMotion ? 0.06 : 0.36);
+          sfx.play('explosion', 0.85);
+        } else if (e.collapseStage === 1 && t > 1.45) {
+          e.collapseStage = 2;
+          var kp = e.spawnPos.clone().add(new THREE.Vector3(0, 10.0, 0));
+          burst(kp, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 38, 12, 0.5, 1.05, 10, false);
+          spawnDustRing(e.spawnPos, 16.0, 6.5, 24, e.spawnYaw, 4.6);
+          spawnDebrisBurst(e.spawnPos, 24, 10.0, 4.5, 4.0, 14.0, 11.0, 12.0, debCols, e.spawnPos.y, e.spawnYaw);
+          flashLight.position.copy(kp); flashLight.intensity = 75;
+          shake = Math.max(shake, reducedMotion ? 0.08 : 0.44);
+          sfx.play('bigExplosion', 0.9);
+        }
+        // Continuous rolling AoE dust clouds along the entire fortress footprint
+        if (Math.random() < dt * 26) {
+          var bx2 = rr(-16.5, 16.5), bz2 = rr(-3.5, 4.5);
+          var c2 = Math.cos(e.spawnYaw), s2 = Math.sin(e.spawnYaw);
+          spawnParticle(
+            new THREE.Vector3(e.spawnPos.x + bx2 * c2 + bz2 * s2, e.spawnPos.y + rr(0.4, 3.2), e.spawnPos.z - bx2 * s2 + bz2 * c2),
+            new THREE.Vector3(rr(-1.8, 1.8), rr(1.6, 4.2), rr(-1.8, 1.8)),
+            Math.random() < 0.25 ? 0x5c5146 : 0xc6b599,
+            rr(3.2, 5.6), rr(1.5, 2.5), -0.7, true
+          );
+        }
+        if (t >= dur) {
+          e.group.visible = false;
+          e.collapse = 0;
+          if (e.rubble) e.rubble.scale.set(1, 1, 1);
+          spawnDustRing(e.spawnPos, 16.5, 6.8, 22, e.spawnYaw, 4.4);
+        }
+      } else if (e.kind === 'checkpost' || e.kind === 'shielded') {
+        // 2.25s heavy gatehouse & curtain-wall pancake collapse into breached flanking ruins
+        var durG = 2.25;
+        var pG = Math.min(1, t / durG);
+        var sinkG = Math.max(0, (t - 0.18) / (durG - 0.18));
+        var shG = (1 - pG) * 0.30;
+        e.group.position.set(
+          e.spawnPos.x + Math.sin(t * 52) * shG,
+          e.spawnPos.y - sinkG * sinkG * 10.8,
+          e.spawnPos.z + Math.cos(t * 44) * shG
+        );
+        e.group.rotation.set(
+          sinkG * 0.10,
+          e.spawnYaw,
+          e.collapseDir * sinkG * sinkG * 0.08
+        );
+        e.group.scale.set(1 + sinkG * 0.02, Math.max(0.38, 1 - sinkG * 0.52), 1 + sinkG * 0.04);
+        if (e.rubble) {
+          var rpG = Math.min(1, Math.max(0, (t - 0.45) / 1.15));
+          e.rubble.scale.set(1, 0.05 + rpG * 0.95, 1);
+        }
+        if (e.collapseStage === 0 && t > 0.72) {
+          e.collapseStage = 1;
+          spawnDustRing(e.spawnPos, 21.0, 3.6, 20, e.spawnYaw, 3.4);
+          spawnDebrisBurst(e.spawnPos, 18, 18.0, 2.0, 1.5, 5.5, 7.5, 8.2, debCols, e.spawnPos.y, e.spawnYaw);
+          shake = Math.max(shake, reducedMotion ? 0.04 : 0.22);
+        }
+        if (Math.random() < dt * 22) {
+          var gx = rr(-22.0, 22.0), gz = rr(-1.6, 1.6);
+          var cg = Math.cos(e.spawnYaw), sg = Math.sin(e.spawnYaw);
+          spawnParticle(
+            new THREE.Vector3(e.spawnPos.x + gx * cg + gz * sg, e.spawnPos.y + rr(0.3, 2.2), e.spawnPos.z - gx * sg + gz * cg),
+            new THREE.Vector3(rr(-1.4, 1.4), rr(1.3, 3.2), rr(-1.4, 1.4)),
+            Math.random() < 0.25 ? 0x685b4e : 0xcbbba0,
+            rr(2.4, 4.2), rr(1.3, 2.2), -0.65, true
+          );
+        }
+        if (t >= durG) {
+          e.group.visible = false;
+          e.collapse = 0;
+          if (e.rubble) e.rubble.scale.set(1, 1, 1);
+          spawnDustRing(e.spawnPos, 19.5, 3.4, 18, e.spawnYaw, 3.3);
+        }
+      } else if (e.kind === 'tower' || e.kind === 'mortar') {
+        // 1.85s watchtower / mortar structural topple & ground crash
+        var durT = 1.85;
+        var pT = Math.min(1, t / durT);
+        var fallT = Math.max(0, (t - 0.16) / (durT - 0.16));
+        var shT = (1 - pT) * 0.18;
+        var lean = fallT * fallT * (e.kind === 'tower' ? 0.82 : 0.34);
+        e.group.position.set(
+          e.spawnPos.x + Math.sin(t * 50) * shT,
+          e.spawnPos.y - fallT * fallT * (e.kind === 'tower' ? 8.2 : 5.4),
+          e.spawnPos.z + Math.cos(t * 43) * shT
+        );
+        e.group.rotation.set(
+          e.collapseTiltAxis * lean,
+          e.spawnYaw,
+          e.collapseDir * lean
+        );
+        e.group.scale.set(1, Math.max(0.45, 1 - fallT * 0.42), 1);
+        if (e.rubble) {
+          var rpT = Math.min(1, Math.max(0, (t - 0.5) / 0.95));
+          e.rubble.scale.set(1, 0.05 + rpT * 0.95, 1);
+        }
+        // Heavy ground-slam impact dust & timber splinters
+        if (e.collapseStage === 0 && t > 0.95) {
+          e.collapseStage = 1;
+          spawnDustRing(e.spawnPos, 4.2, 4.2, 16, e.spawnYaw, 2.8);
+          spawnDebrisBurst(e.spawnPos, 14, 2.6, 2.6, 0.6, 3.0, 7.5, 7.0, debCols, e.spawnPos.y, e.spawnYaw);
+          shake = Math.max(shake, reducedMotion ? 0.03 : 0.16);
+        }
+        if (Math.random() < dt * 14) {
+          spawnParticle(
+            e.spawnPos.clone().add(new THREE.Vector3(rr(-2.0, 2.0), rr(0.4, 2.4), rr(-2.0, 2.0))),
+            new THREE.Vector3(rr(-1.2, 1.2), rr(1.2, 2.8), rr(-1.2, 1.2)),
+            0xc8b89e, rr(2.0, 3.4), rr(1.2, 2.0), -0.6, true
+          );
+        }
+        if (t >= durT) {
+          e.group.visible = false;
+          e.collapse = 0;
+          if (e.rubble) e.rubble.scale.set(1, 1, 1);
+        }
+      } else {
+        // Non-building units (sapper, drone, generator): quick shatter
+        e.parts.forEach(function (part) {
+          part.vel.y -= 18 * dt;
+          part.obj.position.addScaledVector(part.vel, dt);
+          if (part.obj.position.y < -1.2) part.obj.position.y = -1.2;
+          part.obj.rotation.x += part.angVel.x * dt;
+          part.obj.rotation.y += part.angVel.y * dt;
+          part.obj.rotation.z += part.angVel.z * dt;
+        });
+        if (t > 0.85) {
+          e.group.visible = false;
+          e.collapse = 0;
+        }
       }
     });
+
+    // physical bouncing stone, timber & roof-tile debris
+    for (var dbi = debrisList.length - 1; dbi >= 0; dbi--) {
+      var db = debrisList[dbi];
+      db.life -= dt;
+      if (db.life <= 0) {
+        scene.remove(db.mesh);
+        if (db.mesh.material && db.mesh.material.dispose) db.mesh.material.dispose();
+        debrisList.splice(dbi, 1);
+        continue;
+      }
+      db.vel.y -= 26 * dt;
+      db.mesh.position.addScaledVector(db.vel, dt);
+      if (db.mesh.position.y <= db.groundY) {
+        db.mesh.position.y = db.groundY;
+        if (Math.abs(db.vel.y) > 1.8 && db.bounces < 2) {
+          db.vel.y = -db.vel.y * 0.28;
+          db.vel.x *= 0.56;
+          db.vel.z *= 0.56;
+          db.spin.multiplyScalar(0.45);
+          db.bounces++;
+        } else {
+          db.vel.set(0, 0, 0);
+          db.spin.set(0, 0, 0);
+        }
+      } else {
+        db.mesh.rotation.x += db.spin.x * dt;
+        db.mesh.rotation.y += db.spin.y * dt;
+        db.mesh.rotation.z += db.spin.z * dt;
+      }
+      if (db.life < 0.75) {
+        db.mesh.material.opacity = Math.max(0, db.life / 0.75);
+      }
+    }
 
     updateCoins(dt);
     updateChest(dt);
