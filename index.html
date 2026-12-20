@@ -1883,7 +1883,9 @@
     // smoke, birds and particles still animate).
   }
 
+  var worldTrees = [];
   function pine(x, z, s, snow, yBase) {
+    worldTrees.push({ x: x, y: yBase || 0, z: z, s: s });
     var g = new THREE.Group(); g.position.set(x, yBase || 0, z); g.rotation.y = rr(0, Math.PI * 2);
     var greens = snow ? [0x1d5c46, 0x256b52, 0x184f3c, 0x2c7a5c] : [0x17603c, 0x1d7046, 0x124f33, 0x237a4b, 0x2e8b57];
     var greenA = pick(greens), greenB = pick(greens);
@@ -1904,6 +1906,7 @@
     return g;
   }
   function roundTree(x, z, s, palette, yBase) {
+    worldTrees.push({ x: x, y: yBase || 0, z: z, s: s });
     var g = new THREE.Group(); g.position.set(x, yBase || 0, z); g.rotation.y = rr(0, Math.PI * 2);
     var colA = pick(palette), colB = pick(palette);
     if (window.CastleWarriorModels) {
@@ -4316,9 +4319,11 @@
   var STRIDE_A = 1.05;
   var castle = new THREE.Group();
   castle.rotation.order = 'YXZ';
-  castle.rotation.order = 'YXZ';
   var castleBody = new THREE.Group();
   castle.add(castleBody);
+  var castleBodyStates = [];
+  var currentCastleDmgTier = 0;
+  var castleDying = false, castleDeathTimer = 0, castleDeathStage = 0;
   var castleLegs = [];
   var castleWindmill = null;
   var pennantSegs = [];
@@ -4360,13 +4365,25 @@
       return box(w, h, d, color, x, y, z, parent, opts);
     }
 
-    // 1) High-detail Blender 5.3 Castle Body (riveted hull, deck, cottage, clock tower, spire, steam boiler)
+    // 1) High-detail Blender 5.3 Castle Body + 25%, 50%, 75% Damage State Models
     var glbCastle = window.CastleWarriorModels
       ? window.CastleWarriorModels.instantiate('castle_body', 'castle_body', { noMerge: true })
       : null;
-    if (glbCastle) {
-      castleBody.add(glbCastle);
-    }
+    var glbDmg25 = window.CastleWarriorModels
+      ? window.CastleWarriorModels.instantiate('castle_damage', 'castle_dmg_25', { noMerge: true })
+      : null;
+    var glbDmg50 = window.CastleWarriorModels
+      ? window.CastleWarriorModels.instantiate('castle_damage', 'castle_dmg_50', { noMerge: true })
+      : null;
+    var glbDmg75 = window.CastleWarriorModels
+      ? window.CastleWarriorModels.instantiate('castle_damage', 'castle_dmg_75', { noMerge: true })
+      : null;
+    castleBodyStates = [glbCastle, glbDmg25, glbDmg50, glbDmg75];
+    castleBodyStates.forEach(function (stObj, idx) {
+      if (!stObj) return;
+      stObj.visible = (idx === 0);
+      castleBody.add(stObj);
+    });
 
     // Warm glow halos for deck lanterns & rose windows
     [[-1.32, 2.18], [1.32, 2.18], [-1.32, -2.18], [1.32, -2.18]].forEach(function (pt) {
@@ -5163,6 +5180,7 @@
       destroyedStage = deadCount;
       totalDestroyed = Math.max(totalDestroyed, destroyedStage);
       castleHp = Math.max(1, Math.min(CASTLE_MAX_HP, data.castleHp));
+      updateCastleDamageState(true);
       u = Math.max(STAGE_DEFS[currentStage].start,
         Math.min(STAGE_DEFS[currentStage].finish - 0.0005, data.u));
       if (data.chestPending) {
@@ -5724,32 +5742,158 @@
   });
   enemies.forEach(function (e) { refreshShield(e); });
 
-  // ----- seasonal pursuer: themed threat wall behind the castle -----
+  // ----- seasonal environmental disasters: realistic ground-level phenomena -----
   var pursuerGroup = new THREE.Group();
-  var pursuerParts = [];
+  var pursuerThemes = [];
+  var pursuerAnimItems = [];
   (function buildPursuer() {
-    var wallMat = new THREE.MeshBasicMaterial({ color: 0x2a9dcc, transparent: true, opacity: 0.34, depthWrite: false, fog: false, side: THREE.DoubleSide });
-    var wall = new THREE.Mesh(new THREE.BoxGeometry(19, 8.5, 1.6), wallMat);
-    wall.position.y = 4.0;
-    pursuerGroup.add(wall);
-    pursuerParts.push({ obj: wall, baseY: 4.0, phase: 0, wall: true });
-    for (var i = 0; i < 11; i++) {
-      var x = -8.5 + i * 1.7;
-      var blobMesh = blob(rr(1.1, 1.9), 0x2a9dcc, x, rr(0.8, 6.8), rr(-0.7, 0.7), pursuerGroup, { cast: false });
-      blobMesh.material = new THREE.MeshBasicMaterial({ color: 0x2a9dcc, transparent: true, opacity: 0.55, fog: false });
-      pursuerParts.push({ obj: blobMesh, baseY: blobMesh.position.y, phase: i * 0.9 });
-      var coneMesh = cone(rr(0.7, 1.2), rr(2.2, 4.2), 7, 0xbfeef8, x + 0.7, rr(1.6, 5.4), 0.5, pursuerGroup, { cast: false });
-      coneMesh.material = new THREE.MeshBasicMaterial({ color: 0xbfeef8, transparent: true, opacity: 0.6, fog: false });
-      pursuerParts.push({ obj: coneMesh, baseY: coneMesh.position.y, phase: i * 1.3 + 2 });
+    // 0) SPRING FLOOD: wide rising shimmering floodwater sheet hugging the ground + white-foam leading crest + floating logs
+    var floodG = new THREE.Group();
+    var waterPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(56, 46, 12, 10),
+      new THREE.MeshStandardMaterial({
+        color: 0x1e88b8, emissive: 0x0b4c6e, emissiveIntensity: 0.25,
+        map: waterRippleTex || null, roughness: 0.16, metalness: 0.12,
+        transparent: true, opacity: 0.84, side: THREE.DoubleSide
+      })
+    );
+    waterPlane.rotation.x = -Math.PI / 2;
+    waterPlane.position.set(0, 0.34, -22);
+    floodG.add(waterPlane);
+    pursuerAnimItems.push({ stage: 0, kind: 'waterSheet', obj: waterPlane, baseY: 0.34 });
+    // Leading frothy white-foam wave crest hugging the ground
+    for (var fi = 0; fi < 16; fi++) {
+      var fx = -24 + fi * 3.2;
+      var foam = new THREE.Mesh(
+        new THREE.SphereGeometry(rr(0.95, 1.55), 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0xe8f9ff, roughness: 0.45, transparent: true, opacity: 0.78 })
+      );
+      foam.scale.set(1.5, 0.24, 0.9);
+      foam.position.set(fx, 0.36, rr(-0.6, 1.1));
+      floodG.add(foam);
+      pursuerAnimItems.push({ stage: 0, kind: 'foam', obj: foam, baseY: 0.36, baseZ: foam.position.z, phase: fi * 0.7 });
     }
+    // Floating wooden logs bobbing in the floodwater
+    for (var li = 0; li < 6; li++) {
+      var log = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.2, rr(2.2, 3.6), 7),
+        new THREE.MeshStandardMaterial({ color: 0x5c3c22, roughness: 0.9 })
+      );
+      log.rotation.set(0, rr(0, 3.14), Math.PI / 2);
+      log.position.set(rr(-16, 16), 0.38, rr(-16, -2));
+      floodG.add(log);
+      pursuerAnimItems.push({ stage: 0, kind: 'log', obj: log, baseY: 0.38, phase: li * 1.4 });
+    }
+    pursuerGroup.add(floodG);
+    pursuerThemes.push(floodG);
+
+    // 1) SUMMER WILDFIRE: charred ground ash & ember bed + low flickering flame front burning grass & trees behind
+    var fireG = new THREE.Group();
+    var ashMat = new THREE.MeshStandardMaterial({
+      color: 0x1d1612, emissive: 0x7a1f08, emissiveIntensity: 0.55,
+      roughness: 0.95, transparent: true, opacity: 0.88, side: THREE.DoubleSide
+    });
+    var ashSheet = new THREE.Mesh(new THREE.PlaneGeometry(54, 42), ashMat);
+    ashSheet.rotation.x = -Math.PI / 2;
+    ashSheet.position.set(0, 0.17, -20.5);
+    fireG.add(ashSheet);
+    var emberStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(54, 4.5),
+      new THREE.MeshBasicMaterial({ color: 0xff5a18, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide })
+    );
+    emberStrip.rotation.x = -Math.PI / 2;
+    emberStrip.position.set(0, 0.21, -0.4);
+    fireG.add(emberStrip);
+    // Low flickering ground flames licking across the grass & road
+    for (var fmi = 0; fmi < 22; fmi++) {
+      var flX = -24 + fmi * 2.25 + rr(-0.5, 0.5);
+      var flZ = rr(-4.5, 1.2);
+      var flH = rr(1.1, 2.5);
+      var flCol = fmi % 3 === 0 ? 0xffd23e : (fmi % 2 ? 0xff6b1a : 0xe03214);
+      var flame = new THREE.Mesh(
+        new THREE.ConeGeometry(rr(0.42, 0.85), flH, 6),
+        new THREE.MeshBasicMaterial({ color: flCol, transparent: true, opacity: 0.82, depthWrite: false })
+      );
+      flame.position.set(flX, flH * 0.48, flZ);
+      fireG.add(flame);
+      pursuerAnimItems.push({ stage: 1, kind: 'flame', obj: flame, baseY: flH * 0.48, phase: fmi * 0.85 });
+    }
+    pursuerGroup.add(fireG);
+    pursuerThemes.push(fireG);
+
+    // 2) AUTUMN LEAF STORM: ground-hugging swirling wind ribbons + whipping leaf drifts across the road
+    var leafG = new THREE.Group();
+    var leafCarpet = new THREE.Mesh(
+      new THREE.PlaneGeometry(52, 36),
+      new THREE.MeshStandardMaterial({ color: 0xb85822, roughness: 0.92, transparent: true, opacity: 0.52, side: THREE.DoubleSide })
+    );
+    leafCarpet.rotation.x = -Math.PI / 2;
+    leafCarpet.position.set(0, 0.16, -18);
+    leafG.add(leafCarpet);
+    var leafCols = [0xe86a1f, 0xf2a828, 0xc83e1c, 0xd98426];
+    for (var lfi = 0; lfi < 26; lfi++) {
+      var lf = new THREE.Mesh(
+        new THREE.CircleGeometry(rr(0.32, 0.62), 5),
+        new THREE.MeshBasicMaterial({ color: leafCols[lfi % leafCols.length], side: THREE.DoubleSide, transparent: true, opacity: 0.88 })
+      );
+      lf.position.set(rr(-22, 22), rr(0.3, 2.4), rr(-12, 2.5));
+      leafG.add(lf);
+      pursuerAnimItems.push({ stage: 2, kind: 'leaf', obj: lf, baseX: lf.position.x, baseY: lf.position.y, baseZ: lf.position.z, phase: lfi * 0.65 });
+    }
+    pursuerGroup.add(leafG);
+    pursuerThemes.push(leafG);
+
+    // 3) DESERT SANDSTORM: low rolling haboob sand blanket hugging the desert floor
+    var sandG = new THREE.Group();
+    var sandBlanket = new THREE.Mesh(
+      new THREE.PlaneGeometry(56, 40),
+      new THREE.MeshStandardMaterial({ color: 0xd9a85c, roughness: 0.96, transparent: true, opacity: 0.68, side: THREE.DoubleSide })
+    );
+    sandBlanket.rotation.x = -Math.PI / 2;
+    sandBlanket.position.set(0, 0.24, -19);
+    sandG.add(sandBlanket);
+    for (var si = 0; si < 18; si++) {
+      var sp = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(rr(1.6, 2.8), 1),
+        new THREE.MeshStandardMaterial({ color: si % 2 ? 0xe6bc72 : 0xc89248, roughness: 0.96, transparent: true, opacity: 0.44, depthWrite: false })
+      );
+      sp.scale.set(rr(1.6, 2.4), rr(0.45, 0.72), rr(1.2, 1.8));
+      sp.position.set(-22 + (si / 17) * 44, rr(0.6, 2.0), rr(-9, 1.4));
+      sandG.add(sp);
+      pursuerAnimItems.push({ stage: 3, kind: 'sand', obj: sp, baseY: sp.position.y, baseX: sp.position.x, phase: si * 0.75 });
+    }
+    pursuerGroup.add(sandG);
+    pursuerThemes.push(sandG);
+
+    // 4) WINTER BLIZZARD: creeping ground snowdrift blanket + low icy whiteout mist
+    var snowG = new THREE.Group();
+    var driftSheet = new THREE.Mesh(
+      new THREE.PlaneGeometry(56, 44),
+      new THREE.MeshStandardMaterial({ color: 0xeef7fc, emissive: 0x8cc2e0, emissiveIntensity: 0.22, roughness: 0.85, transparent: true, opacity: 0.82, side: THREE.DoubleSide })
+    );
+    driftSheet.rotation.x = -Math.PI / 2;
+    driftSheet.position.set(0, 0.28, -21);
+    snowG.add(driftSheet);
+    for (var sni = 0; sni < 16; sni++) {
+      var dr = new THREE.Mesh(
+        new THREE.SphereGeometry(rr(1.3, 2.3), 8, 6),
+        new THREE.MeshStandardMaterial({ color: sni % 2 ? 0xffffff : 0xcce8f8, roughness: 0.78, transparent: true, opacity: 0.62, depthWrite: false })
+      );
+      dr.scale.set(rr(1.6, 2.3), rr(0.32, 0.56), rr(1.1, 1.6));
+      dr.position.set(-22 + (sni / 15) * 44, rr(0.4, 1.4), rr(-8, 1.2));
+      snowG.add(dr);
+      pursuerAnimItems.push({ stage: 4, kind: 'blizzard', obj: dr, baseY: dr.position.y, baseX: dr.position.x, phase: sni * 0.8 });
+    }
+    pursuerGroup.add(snowG);
+    pursuerThemes.push(snowG);
+
     pursuerGroup.visible = false;
     scene.add(pursuerGroup);
   })();
   function themePursuer(stageIdx) {
-    var th = PURSUERS[stageIdx];
-    pursuerParts.forEach(function (part, i) {
-      part.obj.material.color.setHex(part.wall ? th.color : (i % 2 ? th.accent : th.color));
-    });
+    for (var i = 0; i < pursuerThemes.length; i++) {
+      pursuerThemes[i].visible = (i === stageIdx);
+    }
   }
 
   // target marker: pulsing ring + diamond
@@ -6762,6 +6906,7 @@
     if (castleHp > 0 && castleHp < CASTLE_MAX_HP &&
         ['checkpost', 'tower', 'boss', 'shielded', 'mortar'].indexOf(e.kind) >= 0) {
       castleHp = Math.min(CASTLE_MAX_HP, castleHp + 20);
+      updateCastleDamageState(false);
       spawnDamageNum(castle.position.clone().add(new THREE.Vector3(0, 8.6, 0)), '+20 HP', '#8ae08a', false);
     }
     setStatus(e.name + ' destroyed! +' + killPts + ' pts' +
@@ -6846,8 +6991,101 @@
       updateHud();
     }
   }
+  function updateCastleDamageState(force) {
+    var hpFrac = castleHp / Math.max(1, CASTLE_MAX_HP);
+    var tier = (castleHp <= 0 || hpFrac <= 0.25) ? 3 : hpFrac <= 0.50 ? 2 : hpFrac <= 0.75 ? 1 : 0;
+    if (!force && tier === currentCastleDmgTier) return;
+    var worsened = !force && tier > currentCastleDmgTier;
+    currentCastleDmgTier = tier;
+    castleBodyStates.forEach(function (stObj, idx) {
+      if (stObj) stObj.visible = (idx === tier);
+    });
+    // Hide clock hands & spire pennant when upper spire/clock faces are blown away at 75% damage
+    var intactSpire = tier < 3;
+    clockHourHands.forEach(function (h) { if (h.parent) h.parent.visible = intactSpire; });
+    pennantSegs.forEach(function (s) { s.visible = intactSpire; });
+    if (worsened) {
+      var cPos = castle.position.clone().add(new THREE.Vector3(0, 5.8, 0));
+      var dmgPct = tier * 25;
+      spawnDebrisBurst(castle.position, 10 + tier * 4, 2.2, 2.6, 4.2, 8.2, 6.5, 7.5,
+        [0xc65a36, 0x5c3b22, 0xe8d8be, 0x2b231e], castle.position.y, castle.rotation.y);
+      burst(cPos, [0xffd23e, 0xf28c28, 0x5a4a3a], 16 + tier * 5, 5.5, 0.35, 0.85, 7, false);
+      spawnDamageNum(castle.position.clone().add(new THREE.Vector3(0, 9.6, 0)),
+        dmgPct + '% DAMAGED!', tier === 3 ? '#ff5a4a' : '#ffba5a', true);
+      setStatus('Castle ' + dmgPct + '% damaged' + (tier === 3 ? ' — critical fire!' : tier === 2 ? ' — walls breached!' : '!'));
+    }
+  }
+  function finishCastleDeath() {
+    castleDying = false;
+    gameOver = true;
+    paused = true;
+    document.getElementById('gameOverKicker').textContent =
+      'STAGE ' + (currentStage + 1) + ' \u00b7 ' + STAGE_DEFS[currentStage].name.toUpperCase() + ' \u00b7 ' + diffCfg().name.toUpperCase();
+    document.getElementById('gameOverText').textContent =
+      'Score ' + score + ' · ' + destroyedStage + ' of ' + stageEnemyCount(currentStage) +
+      ' enemies destroyed in ' + STAGE_DEFS[currentStage].name +
+      '. Patch up the castle walls and retry the stage!';
+    document.getElementById('gameOver').classList.add('show');
+    sfx.play('gameOver', 0.9);
+    saveGame(true);
+  }
+  function updateCastleDeathAnimation(dt) {
+    if (!castleDying) return;
+    castleDeathTimer += dt;
+    var t = castleDeathTimer;
+    var dur = 2.85;
+    var p = Math.min(1, t / dur);
+    var fall = Math.max(0, (t - 0.35) / (dur - 0.35));
+    var shudder = (1 - p) * 0.28;
+    // Buckle legs outward as the castle shudders and collapses to the road
+    castleBody.position.set(
+      Math.sin(t * 54) * shudder,
+      -fall * fall * 3.85,
+      Math.cos(t * 47) * shudder
+    );
+    castleBody.rotation.set(
+      fall * fall * 0.36,
+      Math.sin(t * 28) * shudder * 0.08,
+      fall * fall * 0.42
+    );
+    castleBody.scale.set(1 + fall * 0.06, Math.max(0.54, 1 - fall * 0.42), 1 + fall * 0.06);
+    castleLegs.forEach(function (leg, li) {
+      if (leg && leg.hip) {
+        leg.hip.rotation.z = (li % 2 === 0 ? -1 : 1) * fall * 0.72;
+        leg.hip.rotation.x = (li < 2 ? 1 : -1) * fall * 0.48;
+      }
+    });
+    // Staged secondary explosion at clock tower & ammo magazine (0.95s)
+    if (castleDeathStage === 0 && t > 0.95) {
+      castleDeathStage = 1;
+      var midPos = castle.position.clone().add(new THREE.Vector3(0, 5.2, 0));
+      burst(midPos, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 42, 9.5, 0.44, 1.05, 9, false);
+      spawnDebrisBurst(castle.position, 22, 2.4, 2.8, 3.5, 8.5, 8.5, 9.8,
+        [0xc65a36, 0x5c3b22, 0x1c5b70, 0x2b231e, 0xc28a32], castle.position.y, castle.rotation.y);
+      flashLight.position.copy(midPos); flashLight.intensity = 80;
+      shake = Math.max(shake, reducedMotion ? 0.06 : 0.42);
+      sfx.play('explosion', 0.95);
+    } else if (castleDeathStage === 1 && t > 1.80) {
+      // Heavy ground-slam crash shockwave (1.80s)
+      castleDeathStage = 2;
+      spawnDustRing(castle.position, 5.6, 6.2, 22, castle.rotation.y, 3.4);
+      spawnDebrisBurst(castle.position, 18, 3.0, 3.4, 1.0, 4.2, 7.5, 7.8,
+        [0x8c8a84, 0x3d2717, 0xc65a36, 0x221a14], castle.position.y, castle.rotation.y);
+      shake = Math.max(shake, reducedMotion ? 0.06 : 0.45);
+      sfx.play('bigExplosion', 0.85);
+    }
+    // Continuous billowing fire & dark smoke during collapse
+    if (Math.random() < dt * 26) {
+      var sp = castle.position.clone().add(new THREE.Vector3(rr(-2.6, 2.6), rr(1.2, 5.5 * (1 - fall * 0.6)), rr(-2.6, 2.6)));
+      spawnParticle(sp, new THREE.Vector3(rr(-1.4, 1.4), rr(1.6, 3.8), rr(-1.4, 1.4)),
+        Math.random() < 0.35 ? 0xff6b1a : 0x423830, rr(1.8, 3.4), rr(1.1, 2.0), -0.8, true);
+    }
+    if (t >= dur) {
+      finishCastleDeath();
+    }
+  }
   function damageCastle(rawDmg, hitPos, opts) {
-    if (gameOver || paused) return;
+    if (gameOver || paused || castleDying) return;
     opts = opts || {};
     if (!opts.quiet) sfx.play('castleHit');
     var dmg = Math.max(1, Math.round(rawDmg * (1 - armorReduction())));
@@ -6879,23 +7117,24 @@
     }
     if (castleHp <= 0) {
       castleHp = 0;
-      gameOver = true;
+      castleDying = true;
+      castleDeathTimer = 0;
+      castleDeathStage = 0;
       firing.gun = firing.rocket = false;
+      fireBtn.classList.remove('pressed'); rocketBtn.classList.remove('pressed');
+      if (getCamMode().firstPerson) applyCameraMode(2, false); // Pull back to Far 3P so player sees the castle collapse!
+      updateCastleDamageState(true);
       var center = castle.position.clone().add(new THREE.Vector3(0, 5.5, 0));
-      burst(center, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 46, 9, 0.4, 1.1, 9, false);
-      burst(center, [0x5a4a3a, 0x8a7a68], 18, 3, 3.2, 2.2, -1.2, true);
+      burst(center, [0xffd23e, 0xf28c28, 0xe03a2e, 0xfff6e0], 46, 9.5, 0.42, 1.1, 9, false);
+      spawnDustRing(castle.position, 4.8, 5.2, 18, castle.rotation.y, 2.8);
+      spawnDebrisBurst(castle.position, 20, 2.2, 2.8, 4.0, 8.2, 8.0, 9.5,
+        [0xc65a36, 0x5c3b22, 0x1c5b70, 0x2b231e], castle.position.y, castle.rotation.y);
+      flashLight.position.copy(center); flashLight.intensity = 90;
       shake = reducedMotion ? 0.06 : 0.5;
-      paused = true;
-      document.getElementById('gameOverKicker').textContent =
-        'STAGE ' + (currentStage + 1) + ' \u00b7 ' + STAGE_DEFS[currentStage].name.toUpperCase() + ' \u00b7 ' + diffCfg().name.toUpperCase();
-      document.getElementById('gameOverText').textContent =
-        'Score ' + score + ' · ' + destroyedStage + ' of ' + stageEnemyCount(currentStage) +
-        ' enemies destroyed in ' + STAGE_DEFS[currentStage].name +
-        '. Patch up the paper walls and retry the stage!';
-      document.getElementById('gameOver').classList.add('show');
       sfx.play('bigExplosion');
-      sfx.play('gameOver', 0.9);
-      saveGame(true);
+      setStatus('The castle is collapsing!');
+    } else {
+      updateCastleDamageState(false);
     }
     updateHud();
   }
@@ -7191,6 +7430,12 @@
     snapshotProgression();
     recalcMaxHp();
     castleHp = CASTLE_MAX_HP;
+    castleDying = false; castleDeathTimer = 0; castleDeathStage = 0;
+    castleBody.position.set(0, 0, 0);
+    castleBody.rotation.set(0, 0, 0);
+    castleBody.scale.set(1, 1, 1);
+    castleLegs.forEach(function (leg) { if (leg && leg.hip) leg.hip.rotation.set(0, 0, 0); });
+    updateCastleDamageState(true);
     destroyedStage = 0;
     stageStartScore = score;
     stageStartDestroyed = totalDestroyed;
@@ -7584,15 +7829,114 @@
     pursuerGroup.position.set(pf.p.x, bridgeBump(pursuerU), pf.p.z);
     pursuerGroup.rotation.y = pf.yaw;
     pursuerGroup.visible = pursuerActive && pursuerGap < 95;
-    pursuerParts.forEach(function (part) {
-      part.obj.position.y = part.baseY + Math.sin(elapsed * 2.6 + part.phase) * 0.35;
-      if (!part.wall) part.obj.rotation.y = elapsed * 0.7 + part.phase;
-    });
-    if (live && pursuerGap < 60 && Math.random() < dt * 9) {
-      var pp = pursuerGroup.position.clone().add(new THREE.Vector3(rr(-7, 7), rr(0.5, 6.5), rr(-1, 1)));
-      spawnParticle(pp, new THREE.Vector3(rr(-1, 1), rr(0.4, 1.6), rr(-1, 1)),
-        pick([PURSUERS[currentStage].color, PURSUERS[currentStage].accent]),
-        rr(0.5, 1.1), rr(0.6, 1.1), -0.6, true);
+    if (pursuerGroup.visible) {
+      // Animate active ground-level seasonal disaster
+      for (var pi = 0; pi < pursuerAnimItems.length; pi++) {
+        var it = pursuerAnimItems[pi];
+        if (it.stage !== currentStage) continue;
+        if (it.kind === 'waterSheet') {
+          it.obj.position.y = it.baseY + Math.sin(elapsed * 2.2) * 0.12;
+        } else if (it.kind === 'foam') {
+          it.obj.position.y = it.baseY + Math.sin(elapsed * 3.4 + it.phase) * 0.1;
+          it.obj.position.z = it.baseZ + Math.cos(elapsed * 2.6 + it.phase) * 0.45;
+        } else if (it.kind === 'log') {
+          it.obj.position.y = it.baseY + Math.sin(elapsed * 2.8 + it.phase) * 0.08;
+          it.obj.rotation.x = Math.sin(elapsed * 2.1 + it.phase) * 0.14;
+        } else if (it.kind === 'flame') {
+          var flk = 0.72 + Math.sin(elapsed * 14 + it.phase) * 0.34 + Math.cos(elapsed * 9.5 + it.phase * 1.7) * 0.2;
+          it.obj.scale.set(0.85 + flk * 0.25, flk, 0.85 + flk * 0.25);
+          it.obj.position.y = it.baseY * flk;
+        } else if (it.kind === 'leaf') {
+          it.obj.position.x = it.baseX + Math.sin(elapsed * 3.8 + it.phase) * 2.8;
+          it.obj.position.y = Math.max(0.22, it.baseY + Math.sin(elapsed * 5.2 + it.phase) * 0.85);
+          it.obj.position.z = it.baseZ + Math.cos(elapsed * 4.1 + it.phase) * 2.2;
+          it.obj.rotation.x += dt * 5.2;
+          it.obj.rotation.y += dt * 4.4;
+        } else if (it.kind === 'sand' || it.kind === 'blizzard') {
+          it.obj.position.x = it.baseX + Math.sin(elapsed * 2.4 + it.phase) * 2.2;
+          it.obj.position.y = it.baseY + Math.sin(elapsed * 3.1 + it.phase) * 0.26;
+          it.obj.rotation.y += dt * (it.kind === 'sand' ? 0.9 : 1.3);
+        }
+      }
+      // Realistic per-disaster ground-level & burning-tree environmental FX
+      if (live && pursuerGap < 72) {
+        var cosP = Math.cos(pf.yaw), sinP = Math.sin(pf.yaw);
+        if (currentStage === 0 && Math.random() < dt * 12) {
+          // Spring Flood: low white water spray & ripples along the rising waterline
+          var wx = rr(-20, 20), wz = rr(-6, 1.8);
+          spawnParticle(
+            new THREE.Vector3(pf.p.x + wx * cosP + wz * sinP, bridgeBump(pursuerU) + rr(0.3, 0.8), pf.p.z - wx * sinP + wz * cosP),
+            new THREE.Vector3(pf.tan.x * rr(1.2, 3.0), rr(0.5, 1.5), pf.tan.z * rr(1.2, 3.0)),
+            Math.random() < 0.55 ? 0xdff6ff : 0x3aa8d8, rr(0.5, 1.1), rr(0.6, 1.1), 3.2, false
+          );
+        } else if (currentStage === 1) {
+          // Summer Wildfire: burning grass embers + thick black smoke + igniting REAL trees behind the fire front!
+          if (Math.random() < dt * 18) {
+            var fx2 = rr(-22, 22), fz2 = rr(-16, 1.5);
+            var isSmoke = Math.random() < 0.45;
+            spawnParticle(
+              new THREE.Vector3(pf.p.x + fx2 * cosP + fz2 * sinP, bridgeBump(pursuerU) + rr(0.2, 1.1), pf.p.z - fx2 * sinP + fz2 * cosP),
+              new THREE.Vector3(rr(-0.9, 0.9), isSmoke ? rr(2.2, 4.4) : rr(1.4, 3.2), rr(-0.9, 0.9)),
+              isSmoke ? 0x322b26 : pick([0xff6b1a, 0xffd23e, 0xe03214]),
+              isSmoke ? rr(1.6, 3.2) : rr(0.45, 0.95), isSmoke ? rr(1.2, 2.2) : rr(0.6, 1.1), -1.1, isSmoke
+            );
+          }
+          if (Math.random() < dt * 10 && worldTrees.length) {
+            // Find a nearby tree behind the wildfire front and ignite its canopy!
+            for (var ti = 0; ti < 8; ti++) {
+              var tr = worldTrees[Math.floor(Math.random() * worldTrees.length)];
+              var tdx = tr.x - pf.p.x, tdz = tr.z - pf.p.z;
+              var along = tdx * pf.tan.x + tdz * pf.tan.z;
+              var lat = Math.abs(tdx * pf.right.x + tdz * pf.right.z);
+              if (along < 2.5 && along > -36 && lat < 24) {
+                spawnParticle(
+                  new THREE.Vector3(tr.x + rr(-0.7, 0.7), tr.y + rr(1.6, 4.2) * tr.s, tr.z + rr(-0.7, 0.7)),
+                  new THREE.Vector3(rr(-0.6, 0.6), rr(2.0, 4.0), rr(-0.6, 0.6)),
+                  Math.random() < 0.65 ? pick([0xff6b1a, 0xffc832, 0xe03214]) : 0x2c2622,
+                  rr(1.2, 2.2), rr(0.8, 1.5), -1.2, true
+                );
+                break;
+              }
+            }
+          }
+        } else if (currentStage === 2 && Math.random() < dt * 16) {
+          // Autumn Leaf Storm: whipping horizontal leaf gusts near ground level
+          var lx2 = rr(-20, 20), lz2 = rr(-10, 2);
+          spawnParticle(
+            new THREE.Vector3(pf.p.x + lx2 * cosP + lz2 * sinP, bridgeBump(pursuerU) + rr(0.3, 2.4), pf.p.z - lx2 * sinP + lz2 * cosP),
+            new THREE.Vector3(pf.tan.x * rr(5, 10) + rr(-2, 2), rr(0.4, 2.0), pf.tan.z * rr(5, 10) + rr(-2, 2)),
+            pick([0xe86a1f, 0xf2a828, 0xc83e1c]), rr(0.35, 0.65), rr(0.8, 1.4), 0.8, false
+          );
+        } else if (currentStage === 3 && Math.random() < dt * 15) {
+          // Desert Sandstorm: low blowing ochre dust sheets
+          var sx2 = rr(-22, 22), sz2 = rr(-12, 2);
+          spawnParticle(
+            new THREE.Vector3(pf.p.x + sx2 * cosP + sz2 * sinP, bridgeBump(pursuerU) + rr(0.4, 2.6), pf.p.z - sx2 * sinP + sz2 * cosP),
+            new THREE.Vector3(pf.tan.x * rr(4, 8) + rr(-1.5, 1.5), rr(0.3, 1.4), pf.tan.z * rr(4, 8) + rr(-1.5, 1.5)),
+            pick([0xd9a85c, 0xe8c47a, 0xc28e46]), rr(2.0, 3.8), rr(1.1, 1.9), -0.3, true
+          );
+        } else if (currentStage === 4 && Math.random() < dt * 18) {
+          // Winter Blizzard: howling horizontal snow squalls & icy ground mist
+          var bx3 = rr(-22, 22), bz3 = rr(-12, 2);
+          var isMist = Math.random() < 0.45;
+          spawnParticle(
+            new THREE.Vector3(pf.p.x + bx3 * cosP + bz3 * sinP, bridgeBump(pursuerU) + rr(0.3, 2.8), pf.p.z - bx3 * sinP + bz3 * cosP),
+            new THREE.Vector3(pf.tan.x * rr(6, 11) + rr(-2, 2), rr(0.2, 1.2), pf.tan.z * rr(6, 11) + rr(-2, 2)),
+            isMist ? 0xdcf2fc : 0xffffff, isMist ? rr(1.8, 3.4) : rr(0.25, 0.5), rr(0.8, 1.5), 0.4, isMist
+          );
+        }
+      }
+    }
+    // Hero castle intermediate damage smoke / fire FX (25%, 50%, 75% damage)
+    if (live && !castleDying && currentCastleDmgTier >= 1) {
+      var rate = currentCastleDmgTier === 1 ? 2.5 : currentCastleDmgTier === 2 ? 6.5 : 13.0;
+      if (Math.random() < dt * rate) {
+        var dp = castle.position.clone().add(new THREE.Vector3(rr(-1.4, 1.4), rr(5.0, 8.2), rr(-1.6, 1.6)));
+        var isFire = currentCastleDmgTier >= 3 && Math.random() < 0.45;
+        spawnParticle(dp, new THREE.Vector3(rr(-0.5, 0.5), isFire ? rr(1.4, 2.8) : rr(1.2, 2.4), rr(-0.5, 0.5)),
+          isFire ? pick([0xff6b1a, 0xffd23e, 0xe03214]) : (currentCastleDmgTier >= 2 ? 0x3b322c : 0x7a726a),
+          isFire ? rr(0.6, 1.2) : rr(1.0, 2.0), rr(0.8, 1.5), -0.9, true);
+      }
     }
     // damaged-leg smoke
     if (live && Math.random() < dt * 2.4) {
@@ -7805,8 +8149,8 @@
       castle.position.clone().addScaledVector(currentFrame.tan, 30).add(new THREE.Vector3(0, 5.4, 0));
     gunYaw.lookAt(aimWorld);
     rocketYaw.lookAt(aimWorld);
-    if (!gameOver && !paused && chestState !== 'opening' && firing.gun && gunTimer <= 0 && overheated <= 0) fireGun();
-    if (!gameOver && !paused && chestState !== 'opening' && firing.rocket && rocketTimer <= 0) fireRocket();
+    if (!gameOver && !paused && !castleDying && chestState !== 'opening' && firing.gun && gunTimer <= 0 && overheated <= 0) fireGun();
+    if (!gameOver && !paused && !castleDying && chestState !== 'opening' && firing.rocket && rocketTimer <= 0) fireRocket();
     updateWeaponUi();
     updateSpecials(dt);
 
@@ -7863,7 +8207,7 @@
           if (cn.flashTimer <= 0) cn.flash.visible = false;
         }
       });
-      if (!e.alive || !e.active || e.dormant || !e.cannons.length || gameOver || paused) return;
+      if (!e.alive || !e.active || e.dormant || !e.cannons.length || gameOver || paused || castleDying) return;
       var dist = castle.position.distanceTo(e.group.position);
       var fd = forwardDistTo(e.t);
       var castleAim = castle.position.clone().add(new THREE.Vector3(0, 5.6, 0));
@@ -9183,11 +9527,12 @@
       // manual walking only: hold FORWARD to stride ahead, BACK to back-walk.
       // The castle never leaves the path, so there is no steering.
       var target = 0;
-      if (!paused && !gameOver && chestState !== 'opening') {
+      if (!paused && !gameOver && !castleDying && chestState !== 'opening') {
         var walkFactor = legSpeedFactor() * (1 + runUpgrades.legs * 0.12);
         if (keys.forward && !keys.back) target = forwardSpeed * walkFactor;
         else if (keys.back && !keys.forward) target = -backSpeed * walkFactor;
       }
+      if (castleDying) updateCastleDeathAnimation(dt);
       // an intact checkpost (or the boss) blocks forward progress: ease to a
       // firing halt in front of it. Back-walking away is always allowed.
       blockedBy = null;
@@ -9260,7 +9605,7 @@
       castle.rotation.x = -pitch * Math.cos(castleYawOffset);
       castle.rotation.z = pitch * Math.sin(castleYawOffset);
       updateProgress();
-      updateCastle(dt);
+      if (!castleDying) updateCastle(dt);
 
       // camera: proper centered third-person follow OR first-person command view (press C to cycle)
       var cm = getCamMode();
