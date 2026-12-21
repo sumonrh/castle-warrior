@@ -9050,12 +9050,15 @@
     } catch (err) {}
     return false;
   }
-  function detectDeviceType() {
+  function isQuestHeadset() {
     var ua = navigator.userAgent || '';
-    var isQuestUa = /OculusBrowser|Quest\s*3|Quest\s*2|Meta\s*Quest|\bQuest\b|VR\b/i.test(ua);
-    if (isQuestUa || hasQuestGamepad() || (xrVrSupported && ('ontouchstart' in window || navigator.maxTouchPoints > 0))) {
-      return 'quest3';
-    }
+    if (/OculusBrowser|Quest\s*3|Quest\s*2|Quest\s*Pro|Meta\s*Quest|\bQuest\b|Pico|Vive|Wolvic/i.test(ua)) return true;
+    if (hasQuestGamepad()) return true;
+    if (renderer.xr && renderer.xr.isPresenting) return true;
+    return false;
+  }
+  function detectDeviceType() {
+    if (isQuestHeadset()) return 'quest3';
     if ('ontouchstart' in window || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)) {
       return 'touch';
     }
@@ -9067,6 +9070,10 @@
     document.body.classList.toggle('input-quest3', activeInputMode === 'quest3');
     document.body.classList.toggle('input-touch', activeInputMode === 'touch');
     document.body.classList.toggle('input-desktop', activeInputMode === 'desktop');
+    var showVrUi = xrVrSupported && (activeInputMode === 'quest3' || isQuestHeadset());
+    document.body.classList.toggle('xr-supported', showVrUi);
+    var vrBannerEl = document.getElementById('vrBanner');
+    if (vrBannerEl) vrBannerEl.classList.toggle('show', showVrUi && !(renderer.xr && renderer.xr.isPresenting));
     var pill = document.getElementById('devicePill');
     if (pill) {
       pill.textContent = detectedDevice === 'quest3' ? 'Meta Quest 3' : detectedDevice === 'touch' ? 'Touchscreen' : 'Desktop';
@@ -9422,7 +9429,7 @@
           cameraRig.rotation.set(0, 0, 0);
           vrHudMesh.visible = false;
           vrMenuMesh.visible = false;
-          if (xrVrSupported) document.getElementById('vrBanner').classList.add('show');
+          applyInputMode();
           onResize();
         });
       })
@@ -9438,8 +9445,6 @@
     navigator.xr.isSessionSupported('immersive-vr').then(function (ok) {
       if (ok) {
         xrVrSupported = true;
-        document.body.classList.add('xr-supported');
-        document.getElementById('vrBanner').classList.add('show');
         applyInputMode();
       }
     }).catch(function () {});
