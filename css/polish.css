@@ -1,0 +1,1099 @@
+/* Castle Warrior — AAA Presentation, Title Screen, Tactical HUD & Feedback Layer */
+:root {
+  --cw-cream: #fffbf0;
+  --cw-cream-warm: #fff2d0;
+  --cw-bronze: #4a2e18;
+  --cw-bronze-mid: #6e4626;
+  --cw-bronze-ink: #331e0d;
+  --cw-gold: #f7c948;
+  --cw-gold-deep: #b8780a;
+  --cw-crimson: #c94f1e;
+  --cw-crimson-deep: #8f1d14;
+  --cw-teal: #2a9d8f;
+  --cw-teal-bright: #57d6c6;
+  --cw-glass: rgba(255, 251, 240, 0.24);
+  --cw-glass-strong: rgba(255, 251, 240, 0.72);
+  --cw-glass-dark: rgba(46, 27, 14, 0.72);
+  --cw-border-light: rgba(255, 255, 255, 0.48);
+  --cw-border-gold: rgba(247, 201, 72, 0.72);
+  --cw-shadow: 0 8px 26px rgba(56, 30, 12, 0.24);
+  --cw-font: ui-rounded, "Avenir Next", "Trebuchet MS", system-ui, sans-serif;
+  --cw-serif: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+}
+
+/* Smoothly hide in-game HUD while the live 3D title screen is open */
+body.cw-title-open #hud,
+body.cw-title-open #hudRight,
+body.cw-title-open .controls,
+body.cw-title-open .weapons,
+body.cw-title-open #questBar,
+body.cw-title-open #saveIndicator,
+body.cw-title-open #stageBanner,
+body.cw-title-open #stageRadar,
+body.cw-title-open #bossBar,
+body.cw-title-open #feverBar,
+body.cw-title-open #coachHint,
+body.cw-title-open #enemyLabels {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+#hud, #hudRight, .controls, .weapons, #enemyLabels {
+  transition: opacity 0.45s ease;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 1. CINEMATIC LIVE-3D TITLE SCREEN (#titleOverlay)                          */
+/* -------------------------------------------------------------------------- */
+#titleOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + clamp(18px, 4.5vh, 48px))
+    clamp(16px, 4vw, 40px)
+    calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + clamp(14px, 3vh, 30px));
+  background:
+    radial-gradient(ellipse 80% 42% at 50% 0%, rgba(44, 24, 10, 0.22) 0%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgba(36, 22, 12, 0.14) 0%,
+      rgba(36, 22, 12, 0.0) 32%,
+      rgba(36, 22, 12, 0.08) 60%,
+      rgba(36, 20, 9, 0.56) 86%,
+      rgba(28, 15, 7, 0.78) 100%
+    );
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(1.015);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.55s ease;
+  font-family: var(--cw-font);
+  color: var(--cw-cream);
+}
+
+#titleOverlay.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+/* Top Crest Header — lets the animated 3D castle breathe through the center */
+.cw-title-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: min(92vw, 720px);
+  animation: cw-title-float-in 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cw-crest-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.cw-crest-emblem {
+  width: clamp(54px, 7.5vw, 74px);
+  height: clamp(54px, 7.5vw, 74px);
+  filter: drop-shadow(0 6px 14px rgba(42, 20, 6, 0.55)) drop-shadow(0 0 18px rgba(247, 201, 72, 0.42));
+  animation: cw-emblem-glow 3.6s ease-in-out infinite alternate;
+}
+
+.cw-crest-rule {
+  height: 2px;
+  width: clamp(40px, 9vw, 96px);
+  background: linear-gradient(90deg, transparent, var(--cw-gold), rgba(255, 251, 240, 0.9), transparent);
+  opacity: 0.9;
+  border-radius: 2px;
+}
+
+.cw-title-text {
+  margin: 0;
+  font-family: var(--cw-serif);
+  font-size: clamp(36px, 7.2vw, 74px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 0.98;
+  text-transform: uppercase;
+  color: var(--cw-cream);
+  background: linear-gradient(180deg, #fffdf4 0%, #ffe89e 52%, #e8a728 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter:
+    drop-shadow(0 3px 0 rgba(74, 46, 24, 0.95))
+    drop-shadow(0 7px 18px rgba(32, 16, 4, 0.65));
+}
+
+.cw-title-tagline {
+  margin: 8px 0 0;
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(54, 31, 14, 0.44);
+  border: 1px solid rgba(247, 201, 72, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: clamp(11.5px, 1.8vw, 15px);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fff3d2;
+  text-shadow: 0 1px 4px rgba(30, 14, 4, 0.75);
+}
+
+/* Bottom Action Dock */
+.cw-title-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 760px;
+  animation: cw-dock-rise 0.8s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cw-save-pill {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  background: rgba(42, 157, 143, 0.28);
+  border: 1px solid rgba(114, 224, 209, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #e9fffb;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px rgba(10, 34, 30, 0.7);
+}
+
+.cw-save-pill.show {
+  display: inline-flex;
+}
+
+/* Inline Difficulty Pill Selector */
+.cw-diff-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(46, 26, 12, 0.56);
+  border: 1px solid rgba(255, 243, 210, 0.34);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 6px 20px rgba(24, 12, 4, 0.38);
+}
+
+.cw-diff-pill {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 7px 16px;
+  cursor: pointer;
+  background: transparent;
+  color: rgba(255, 248, 232, 0.8);
+  font-family: var(--cw-font);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.cw-diff-pill:hover {
+  color: var(--cw-cream);
+  background: rgba(255, 251, 240, 0.12);
+}
+
+.cw-diff-pill.active {
+  color: #fffbf0;
+  border-color: rgba(255, 248, 224, 0.72);
+  text-shadow: 0 1px 3px rgba(32, 16, 4, 0.6);
+  box-shadow: 0 4px 12px rgba(20, 10, 4, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+.cw-diff-pill[data-diff="rookie"].active {
+  background: linear-gradient(160deg, #32b29f, #1f7d71);
+}
+
+.cw-diff-pill[data-diff="veteran"].active {
+  background: linear-gradient(160deg, #f2b438, #c97214);
+}
+
+.cw-diff-pill[data-diff="warlord"].active {
+  background: linear-gradient(160deg, #e05a28, #9c2418);
+}
+
+/* Primary / Secondary Action Buttons */
+.cw-title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.cw-btn-primary,
+.cw-btn-secondary {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: var(--cw-font);
+  font-weight: 950;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.18s ease;
+}
+
+.cw-btn-primary {
+  padding: 15px 36px;
+  font-size: clamp(14.5px, 2vw, 17px);
+  color: #361c08;
+  border: 2px solid #fff2b8;
+  background: linear-gradient(175deg, #ffe588 0%, #f7c948 52%, #e0911b 100%);
+  box-shadow:
+    0 10px 28px rgba(24, 10, 2, 0.48),
+    0 0 26px rgba(247, 201, 72, 0.42),
+    inset 0 2px 0 rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 0 rgba(255, 252, 235, 0.65);
+}
+
+.cw-btn-primary::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.48) 50%, transparent 100%);
+  transform: skewX(-20deg);
+  animation: cw-sheen 4.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.cw-btn-primary:hover {
+  transform: translateY(-2px) scale(1.025);
+  box-shadow:
+    0 14px 34px rgba(24, 10, 2, 0.52),
+    0 0 36px rgba(247, 201, 72, 0.62),
+    inset 0 2px 0 rgba(255, 255, 255, 0.85);
+}
+
+.cw-btn-primary:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+.cw-btn-secondary {
+  display: none;
+  padding: 13px 24px;
+  font-size: 13px;
+  color: var(--cw-cream);
+  border: 1.5px solid rgba(255, 243, 210, 0.58);
+  background: rgba(58, 34, 16, 0.54);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 20px rgba(24, 12, 4, 0.34);
+}
+
+.cw-btn-secondary.show {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cw-btn-secondary:hover {
+  transform: translateY(-2px);
+  background: rgba(74, 46, 24, 0.78);
+  border-color: var(--cw-gold);
+}
+
+.cw-btn-secondary:active {
+  transform: translateY(1px);
+}
+
+/* Sleek one-line controls strip */
+.cw-controls-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px 11px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(34, 19, 10, 0.52);
+  border: 1px solid rgba(255, 248, 224, 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: rgba(255, 248, 232, 0.9);
+  white-space: nowrap;
+}
+
+.cw-controls-strip .cw-ctrl-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cw-controls-strip kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--cw-font);
+  font-size: 10px;
+  font-weight: 950;
+  color: var(--cw-gold);
+  background: rgba(255, 251, 240, 0.12);
+  border: 1px solid rgba(247, 201, 72, 0.4);
+  line-height: 1.3;
+}
+
+.cw-controls-strip .cw-sep {
+  color: rgba(247, 201, 72, 0.45);
+  font-weight: 900;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. TOP-CENTER TACTICAL STAGE JOURNEY RADAR (#stageRadar)                   */
+/* -------------------------------------------------------------------------- */
+#stageRadar {
+  position: fixed;
+  z-index: 8;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  width: min(360px, 44vw);
+  max-width: calc(100vw - 456px);
+  padding: 7px 14px 10px;
+  border-radius: 14px;
+  background: rgba(255, 251, 240, 0.24);
+  border: 1px solid var(--cw-border-light);
+  box-shadow: 0 4px 16px rgba(64, 36, 14, 0.14);
+  backdrop-filter: blur(9px) saturate(1.18);
+  -webkit-backdrop-filter: blur(9px) saturate(1.18);
+  font-family: var(--cw-font);
+  color: var(--cw-bronze);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
+}
+
+#stageRadar.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.cw-radar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 10px;
+  font-weight: 950;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cw-bronze-ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72), 0 0 8px rgba(255, 248, 230, 0.85);
+}
+
+.cw-radar-pct {
+  color: var(--cw-crimson);
+  font-variant-numeric: tabular-nums;
+}
+
+.cw-radar-pursuer-tag {
+  display: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(201, 79, 30, 0.86);
+  color: var(--cw-cream);
+  font-size: 8.5px;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  text-shadow: none;
+  animation: cw-pulse-soft 1.1s ease-in-out infinite alternate;
+}
+
+.cw-radar-pursuer-tag.active {
+  display: inline-block;
+}
+
+.cw-radar-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(58, 36, 18, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  overflow: visible;
+  box-shadow: inset 0 1px 3px rgba(42, 22, 8, 0.28);
+}
+
+.cw-radar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(247, 201, 72, 0.75), var(--cw-season-color, #2a9d8f));
+  transition: width 0.16s linear;
+}
+
+.cw-radar-disaster {
+  position: absolute;
+  left: -1px;
+  top: -3px;
+  bottom: -3px;
+  width: 0%;
+  border-radius: 999px 4px 4px 999px;
+  background: linear-gradient(90deg, rgba(201, 79, 30, 0.92), rgba(247, 134, 48, 0.65), rgba(255, 210, 120, 0));
+  box-shadow: 0 0 12px rgba(201, 79, 30, 0.68);
+  opacity: 0;
+  pointer-events: none;
+  transition: width 0.2s linear, opacity 0.25s ease;
+}
+
+.cw-radar-disaster.active {
+  opacity: 1;
+  animation: cw-disaster-glow 1.2s ease-in-out infinite alternate;
+}
+
+.cw-radar-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cw-marker {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  line-height: 0;
+  transition: opacity 0.25s ease, transform 0.2s ease;
+}
+
+.cw-marker.dead {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
+
+/* Checkpost: red/gold shield */
+.cw-marker.checkpost {
+  width: 11px;
+  height: 12px;
+  background: linear-gradient(180deg, #e04d24, #9c2418);
+  border: 1.5px solid var(--cw-gold);
+  border-radius: 2px 2px 6px 6px;
+  box-shadow: 0 1px 4px rgba(42, 16, 6, 0.55);
+  z-index: 2;
+}
+
+/* Watchtower: amber dot */
+.cw-marker.watchtower {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5b93b;
+  border: 1.5px solid #4a2e18;
+  box-shadow: 0 1px 3px rgba(42, 16, 6, 0.45);
+  z-index: 1;
+}
+
+/* Special / sapper / mortar */
+.cw-marker.special {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: #d94a64;
+  border: 1px solid #fff8ea;
+  z-index: 1;
+}
+
+/* Boss Citadel: crown icon */
+.cw-marker.boss {
+  width: 16px;
+  height: 14px;
+  z-index: 3;
+  filter: drop-shadow(0 2px 3px rgba(42, 16, 4, 0.65));
+}
+
+.cw-marker.boss svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Finish flag at 100% */
+.cw-marker.flag {
+  left: 100%;
+  top: 0;
+  width: 10px;
+  height: 12px;
+  transform: translate(-35%, -58%);
+  z-index: 2;
+  filter: drop-shadow(0 1px 2px rgba(42, 20, 8, 0.5));
+}
+
+/* Hero Castle icon moving smoothly along the track */
+.cw-radar-hero {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -58%);
+  z-index: 4;
+  transition: left 0.14s linear;
+  filter: drop-shadow(0 2px 4px rgba(38, 20, 6, 0.55));
+}
+
+.cw-radar-hero svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. DRAMATIC BOSS HEALTH BAR (#bossBar)                                     */
+/* -------------------------------------------------------------------------- */
+#bossBar {
+  position: fixed;
+  z-index: 8;
+  top: calc(env(safe-area-inset-top, 0px) + 68px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px) scale(0.97);
+  width: min(410px, 50vw);
+  max-width: calc(100vw - 446px);
+  padding: 8px 14px 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(56, 30, 14, 0.86), rgba(38, 19, 9, 0.90));
+  border: 1.5px solid var(--cw-border-gold);
+  box-shadow: 0 10px 28px rgba(34, 14, 4, 0.44), inset 0 1px 0 rgba(255, 240, 190, 0.25);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: var(--cw-font);
+  color: var(--cw-cream);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.35s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+#bossBar.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+#bossBar.enraged {
+  border-color: #ff6b35;
+  box-shadow:
+    0 10px 30px rgba(120, 20, 8, 0.56),
+    0 0 20px rgba(255, 92, 42, 0.48),
+    inset 0 1px 0 rgba(255, 210, 160, 0.4);
+  animation: cw-boss-enraged 1.1s ease-in-out infinite alternate;
+}
+
+.cw-boss-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.cw-boss-name {
+  font-family: var(--cw-serif);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff3cf;
+  text-shadow: 0 1px 4px rgba(18, 8, 2, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cw-boss-phase {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 950;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: rgba(42, 157, 143, 0.32);
+  border: 1px solid rgba(114, 224, 209, 0.65);
+  color: #d6fff9;
+  white-space: nowrap;
+}
+
+#bossBar.enraged .cw-boss-phase {
+  background: linear-gradient(160deg, #e04a1e, #9c1f14);
+  border-color: #ffd180;
+  color: #fff8ea;
+}
+
+.cw-boss-track {
+  position: relative;
+  height: 13px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(20, 10, 4, 0.72);
+  border: 1.5px solid rgba(255, 224, 140, 0.6);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55);
+}
+
+/* Delayed white damage-lag bar (Dark Souls / Hades style) */
+.cw-boss-lag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  background: linear-gradient(180deg, #ffffff, #fff0c4);
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.18s;
+}
+
+.cw-boss-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  background: linear-gradient(90deg, #a61e16 0%, #c94f1e 55%, #f7c948 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  transition: width 0.12s ease-out;
+}
+
+#bossBar.enraged .cw-boss-fill {
+  background: linear-gradient(90deg, #8f1d14 0%, #e63b1f 45%, #ff9b28 100%);
+}
+
+/* Crisp segment dividers across the boss HP bar */
+.cw-boss-segments {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent calc(10% - 1.5px),
+    rgba(28, 12, 4, 0.52) calc(10% - 1.5px),
+    rgba(28, 12, 4, 0.52) 10%
+  );
+  pointer-events: none;
+}
+
+.cw-boss-hp-text {
+  margin-top: 3px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  color: rgba(255, 238, 198, 0.82);
+  font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. OVERDRIVE / BATTLE FEVER BAR (#feverBar)                                */
+/* -------------------------------------------------------------------------- */
+#feverBar {
+  position: fixed;
+  z-index: 8;
+  left: 50%;
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 16px);
+  transform: translateX(-50%);
+  width: min(296px, 44vw);
+  padding: 6px 12px 7px;
+  border-radius: 999px;
+  background: rgba(44, 26, 12, 0.56);
+  border: 1.5px solid rgba(255, 232, 168, 0.42);
+  box-shadow: 0 5px 18px rgba(42, 22, 6, 0.28);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--cw-font);
+  color: var(--cw-cream);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s ease, visibility 0.28s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+#feverBar.show {
+  opacity: 0.92;
+  visibility: visible;
+}
+
+#feverBar.show.idle {
+  opacity: 0.58;
+}
+
+#feverBar.overdrive {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(84, 46, 8, 0.84), rgba(56, 26, 6, 0.9));
+  border-color: #ffe885;
+  box-shadow:
+    0 6px 22px rgba(180, 110, 8, 0.45),
+    0 0 22px rgba(247, 201, 72, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  animation: cw-overdrive-pulse 0.6s ease-in-out infinite alternate;
+}
+
+body.input-quest3 #feverBar {
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 72px);
+}
+
+.cw-fever-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 9.5px;
+  font-weight: 950;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #ffefc2;
+  text-shadow: 0 1px 3px rgba(28, 14, 4, 0.85);
+}
+
+#feverBar.overdrive .cw-fever-head {
+  justify-content: center;
+  color: #fff3a1;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+#feverBar.overdrive .cw-fever-pct {
+  display: none;
+}
+
+.cw-fever-track {
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(20, 10, 4, 0.56);
+  border: 1px solid rgba(255, 240, 190, 0.45);
+}
+
+.cw-fever-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2a9d8f 0%, #f7c948 58%, #ff7b29 100%);
+  box-shadow: 0 0 10px rgba(247, 201, 72, 0.45);
+  transition: width 0.12s linear;
+}
+
+#feverBar.overdrive .cw-fever-fill {
+  background: linear-gradient(90deg, #fff6b8, #f7c948, #ff9914, #fff6b8);
+  background-size: 200% 100%;
+  animation: cw-shimmer 1.1s linear infinite;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. CONTEXTUAL AUTO-FADING CONTROLS COACH (#coachHint)                      */
+/* -------------------------------------------------------------------------- */
+#coachHint {
+  position: fixed;
+  z-index: 8;
+  left: 50%;
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 64px);
+  transform: translateX(-50%) translateY(8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(44, 28, 16, 0.72);
+  border: 1px solid rgba(247, 201, 72, 0.48);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 5px 16px rgba(28, 14, 4, 0.3);
+  font-family: var(--cw-font);
+  font-size: 11.5px;
+  font-weight: 850;
+  color: var(--cw-cream);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, transform 0.3s ease, visibility 0.3s ease;
+  white-space: nowrap;
+}
+
+#coachHint.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+#coachHint .cw-coach-key {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffe384, #e5a524);
+  color: #3a1f08;
+  font-size: 10px;
+  font-weight: 950;
+  letter-spacing: 0.05em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+#coachHint .cw-coach-step {
+  font-size: 9.5px;
+  font-weight: 850;
+  color: rgba(255, 232, 178, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Completely hidden in Quest 3 mode */
+body.input-quest3 #coachHint {
+  display: none !important;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. STYLISH CALLOUT POPUPS (#calloutLayer)                                  */
+/* -------------------------------------------------------------------------- */
+#calloutLayer {
+  position: fixed;
+  z-index: 10;
+  top: calc(env(safe-area-inset-top, 0px) + 118px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  max-width: min(90vw, 440px);
+}
+
+#calloutLayer.with-boss {
+  top: calc(env(safe-area-inset-top, 0px) + 142px);
+}
+
+.cw-callout {
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-family: var(--cw-font);
+  font-size: 14px;
+  font-weight: 950;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1.5px solid rgba(255, 248, 224, 0.78);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  box-shadow: 0 6px 20px rgba(34, 16, 4, 0.36);
+  text-shadow: 0 1px 4px rgba(30, 12, 2, 0.75);
+  animation: cw-callout-pop 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cw-callout.kind-crit {
+  background: linear-gradient(160deg, rgba(224, 74, 30, 0.92), rgba(143, 29, 20, 0.92));
+  border-color: var(--cw-gold);
+  color: #fff6c8;
+}
+
+.cw-callout.kind-dodge {
+  background: linear-gradient(160deg, rgba(42, 157, 143, 0.92), rgba(24, 108, 98, 0.92));
+  border-color: #aef7ed;
+  color: #f0fffc;
+}
+
+.cw-callout.kind-overdrive {
+  font-size: 16px;
+  padding: 6px 20px;
+  background: linear-gradient(160deg, rgba(247, 201, 72, 0.96), rgba(201, 108, 16, 0.95));
+  border-color: #fff8d6;
+  color: #3a1d06;
+  text-shadow: 0 1px 0 rgba(255, 250, 220, 0.65);
+}
+
+.cw-callout.kind-stage,
+.cw-callout.kind-breach {
+  font-family: var(--cw-serif);
+  font-size: 15.5px;
+  padding: 6px 22px;
+  background: linear-gradient(160deg, rgba(74, 46, 24, 0.92), rgba(122, 68, 22, 0.92));
+  border-color: var(--cw-gold);
+  color: #fff3cc;
+}
+
+.cw-callout.kind-default {
+  background: rgba(58, 34, 16, 0.84);
+  border-color: rgba(247, 201, 72, 0.62);
+  color: var(--cw-cream);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Keyframes                                                                  */
+/* -------------------------------------------------------------------------- */
+@keyframes cw-title-float-in {
+  from { opacity: 0; transform: translateY(-18px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes cw-dock-rise {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cw-emblem-glow {
+  from { filter: drop-shadow(0 6px 14px rgba(42, 20, 6, 0.55)) drop-shadow(0 0 12px rgba(247, 201, 72, 0.35)); }
+  to   { filter: drop-shadow(0 6px 14px rgba(42, 20, 6, 0.55)) drop-shadow(0 0 26px rgba(247, 201, 72, 0.72)); }
+}
+
+@keyframes cw-sheen {
+  0%, 62% { left: -60%; }
+  100%    { left: 135%; }
+}
+
+@keyframes cw-disaster-glow {
+  from { box-shadow: 0 0 8px rgba(201, 79, 30, 0.55); }
+  to   { box-shadow: 0 0 18px rgba(255, 118, 48, 0.95); }
+}
+
+@keyframes cw-pulse-soft {
+  from { opacity: 0.78; }
+  to   { opacity: 1; }
+}
+
+@keyframes cw-boss-enraged {
+  from { box-shadow: 0 10px 30px rgba(120, 20, 8, 0.52), 0 0 14px rgba(255, 92, 42, 0.35); }
+  to   { box-shadow: 0 10px 32px rgba(150, 24, 8, 0.68), 0 0 28px rgba(255, 108, 42, 0.68); }
+}
+
+@keyframes cw-overdrive-pulse {
+  from {
+    transform: translateX(-50%) scale(1);
+    box-shadow: 0 6px 20px rgba(180, 110, 8, 0.42), 0 0 16px rgba(247, 201, 72, 0.48);
+  }
+  to {
+    transform: translateX(-50%) scale(1.03);
+    box-shadow: 0 8px 26px rgba(210, 128, 12, 0.6), 0 0 30px rgba(255, 218, 86, 0.85);
+  }
+}
+
+@keyframes cw-shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: 0% 0; }
+}
+
+@keyframes cw-callout-pop {
+  0%   { opacity: 0; transform: translateY(10px) scale(0.86); }
+  14%  { opacity: 1; transform: translateY(0) scale(1.05); }
+  24%  { opacity: 1; transform: translateY(0) scale(1); }
+  78%  { opacity: 1; transform: translateY(-4px) scale(1); }
+  100% { opacity: 0; transform: translateY(-18px) scale(0.95); }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Responsive Breakpoints                                                     */
+/* -------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+  /* Hide top-center radar on very narrow screens so it never touches side HUDs */
+  #stageRadar {
+    display: none !important;
+  }
+
+  #bossBar {
+    top: calc(env(safe-area-inset-top, 0px) + 128px);
+    width: min(320px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
+
+  #calloutLayer {
+    top: calc(env(safe-area-inset-top, 0px) + 132px);
+  }
+
+  #calloutLayer.with-boss {
+    top: calc(env(safe-area-inset-top, 0px) + 194px);
+  }
+}
+
+@media (max-width: 640px) {
+  /* Dock Overdrive bar neatly above the right-side weapon buttons on phones */
+  #feverBar {
+    left: auto;
+    right: 9px;
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 114px);
+    transform: none;
+    width: 192px;
+    padding: 5px 10px 6px;
+  }
+
+  #feverBar.overdrive {
+    animation: none;
+    box-shadow: 0 4px 16px rgba(180, 110, 8, 0.55), 0 0 18px rgba(247, 201, 72, 0.72);
+  }
+
+  #coachHint {
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 162px);
+    font-size: 10.5px;
+    padding: 5px 11px;
+  }
+
+  .cw-controls-strip {
+    border-radius: 14px;
+    padding: 6px 10px;
+    font-size: 10px;
+    white-space: normal;
+  }
+
+  .cw-diff-pill {
+    padding: 6px 12px;
+    font-size: 11px;
+  }
+
+  .cw-btn-primary {
+    padding: 13px 26px;
+    font-size: 14px;
+  }
+
+  .cw-btn-secondary {
+    padding: 11px 18px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #titleOverlay,
+  .cw-title-header,
+  .cw-title-dock,
+  .cw-crest-emblem,
+  .cw-btn-primary::after,
+  .cw-radar-disaster.active,
+  .cw-radar-pursuer-tag.active,
+  #bossBar.enraged,
+  #feverBar.overdrive,
+  #feverBar.overdrive .cw-fever-fill,
+  .cw-callout {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .cw-boss-lag {
+    transition: width 0.2s linear !important;
+  }
+}
