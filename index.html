@@ -1267,17 +1267,43 @@
     sun: 0xffe4b8, hemiGround: 0x6fae56, sunOff: [28, 44, 19]
   });
 
+  // Upgrade PCFShadowMap to 12-tap Vogel disk + smooth frustum edge fade (silky penumbra, no hard clip)
+  (function upgradeSoftShadows() {
+    try {
+      var chunk = THREE.ShaderChunk && THREE.ShaderChunk.shadowmap_pars_fragment;
+      var oldBlock =
+        'shadow = (\n' +
+        '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 5, phi ) * radius, shadowCoord.z ) ) +\n' +
+        '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 1, 5, phi ) * radius, shadowCoord.z ) ) +\n' +
+        '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 2, 5, phi ) * radius, shadowCoord.z ) ) +\n' +
+        '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 3, 5, phi ) * radius, shadowCoord.z ) ) +\n' +
+        '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 4, 5, phi ) * radius, shadowCoord.z ) )\n' +
+        '\t\t\t\t) * 0.2;';
+      var newBlock =
+        'float sSum = 0.0;\n' +
+        '\t\t\t\tfor ( int si = 0; si < 12; si ++ ) {\n' +
+        '\t\t\t\t\tsSum += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( si, 12, phi ) * radius, shadowCoord.z ) );\n' +
+        '\t\t\t\t}\n' +
+        '\t\t\t\tvec2 _sfEdge = min( shadowCoord.xy, vec2( 1.0 ) - shadowCoord.xy );\n' +
+        '\t\t\t\tfloat _sfFade = smoothstep( 0.0, 0.08, min( _sfEdge.x, _sfEdge.y ) );\n' +
+        '\t\t\t\tshadow = mix( 1.0, sSum * ( 1.0 / 12.0 ), _sfFade );';
+      if (chunk && chunk.indexOf(oldBlock) !== -1) {
+        THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(oldBlock, newBlock);
+      }
+    } catch (err) { /* keep default PCFShadowMap */ }
+  })();
+
   var hemi = new THREE.HemisphereLight(0xfff6e2, 0x5f9e58, 1.15);
   scene.add(hemi);
   var sun = new THREE.DirectionalLight(0xffdfae, 2.25);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 2.5;
-  sun.shadow.camera.left = -46; sun.shadow.camera.right = 46;
-  sun.shadow.camera.top = 46; sun.shadow.camera.bottom = -46;
-  sun.shadow.camera.near = 4; sun.shadow.camera.far = 165;
-  sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.08;
+  sun.shadow.radius = 3.6;
+  sun.shadow.camera.left = -42; sun.shadow.camera.right = 42;
+  sun.shadow.camera.top = 42; sun.shadow.camera.bottom = -42;
+  sun.shadow.camera.near = 4; sun.shadow.camera.far = 160;
+  sun.shadow.bias = -0.00032;
+  sun.shadow.normalBias = 0.065;
   scene.add(sun); scene.add(sun.target);
   var isSoftwareGPU = false;
   (function adaptQuality() {
@@ -1289,6 +1315,7 @@
         isSoftwareGPU = true;
         renderer.setPixelRatio(0.9);
         sun.shadow.mapSize.set(1024, 1024);
+        sun.shadow.radius = 2.6;
       }
     } catch (err) { /* keep full quality */ }
   })();
@@ -1578,6 +1605,63 @@
     ground: 0.52, road: 0.60, sand: 0.56, metal: 0.28
   };
 
+  // ---------- procedural world-space fBm noise injector (breaks up UV tiling on terrain, road & mountains) ----------
+  function applyWorldNoise(material, opts) {
+    opts = opts || {};
+    var freq = opts.freq || 0.045;
+    var colAmp = opts.colAmp != null ? opts.colAmp : 0.095;
+    var roughAmp = opts.roughAmp != null ? opts.roughAmp : 0.08;
+    var warmTint = opts.warmTint || [1.04, 1.01, 0.94];
+    var coolTint = opts.coolTint || [0.92, 0.97, 1.02];
+    var key = 'wn_' + freq.toFixed(3) + '_' + colAmp.toFixed(3) + '_' + roughAmp.toFixed(3);
+    material.customProgramCacheKey = function () { return key; };
+    material.onBeforeCompile = function (shader) {
+      shader.uniforms.uWnFreq = { value: freq };
+      shader.uniforms.uWnColAmp = { value: colAmp };
+      shader.uniforms.uWnRoughAmp = { value: roughAmp };
+      shader.uniforms.uWnWarm = { value: new THREE.Vector3(warmTint[0], warmTint[1], warmTint[2]) };
+      shader.uniforms.uWnCool = { value: new THREE.Vector3(coolTint[0], coolTint[1], coolTint[2]) };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vWnPos;'
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          '#include <worldpos_vertex>\nvWnPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\n' +
+          'varying vec3 vWnPos;\n' +
+          'uniform float uWnFreq; uniform float uWnColAmp; uniform float uWnRoughAmp;\n' +
+          'uniform vec3 uWnWarm; uniform vec3 uWnCool;\n' +
+          'float _wnHash(vec2 p){ p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.23); return fract(p.x * p.y); }\n' +
+          'float _wnVal(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);\n' +
+          '  return mix(mix(_wnHash(i), _wnHash(i + vec2(1.0, 0.0)), f.x), mix(_wnHash(i + vec2(0.0, 1.0)), _wnHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' +
+          'float _wnFbm(vec2 p){ float v = 0.0; float a = 0.55; mat2 m = mat2(0.8, 0.6, -0.6, 0.8);\n' +
+          '  v += a * _wnVal(p); p = m * p * 2.13 + vec2(4.7, 1.9); a *= 0.45;\n' +
+          '  v += a * _wnVal(p); p = m * p * 2.07 + vec2(8.3, 6.1); a *= 0.45;\n' +
+          '  v += a * _wnVal(p); return v; }'
+        )
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\n' +
+          'float _wnN = _wnFbm(vWnPos.xz * uWnFreq + vec2(vWnPos.y * uWnFreq * 0.65, -vWnPos.y * uWnFreq * 0.35));\n' +
+          'float _wnFine = _wnVal(vWnPos.xz * (uWnFreq * 7.5)) - 0.5;\n' +
+          'vec3 _wnTint = mix(uWnCool, uWnWarm, smoothstep(0.25, 0.78, _wnN));\n' +
+          'diffuseColor.rgb *= mix(vec3(1.0), _wnTint, uWnColAmp * 3.2) * (1.0 + (_wnN - 0.5) * uWnColAmp * 1.45 + _wnFine * uWnColAmp * 0.35);'
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\n' +
+          'roughnessFactor = clamp(roughnessFactor + (_wnN - 0.5) * uWnRoughAmp * 2.0, 0.08, 1.0);'
+        );
+    };
+    return material;
+  }
+
   var matCache = {};
   function mat(color, opts) {
     opts = opts || {};
@@ -1602,6 +1686,13 @@
     });
     if (metal >= 0.45) m.envMapIntensity = 1.4;
     if (opts.emissive) { m.emissive = new THREE.Color(opts.emissive); m.emissiveIntensity = opts.emissiveIntensity || 1; }
+    if (opts.tex === 'ground') {
+      applyWorldNoise(m, { freq: 0.036, colAmp: 0.11, roughAmp: 0.09, warmTint: [1.06, 1.03, 0.91], coolTint: [0.89, 0.97, 0.95] });
+    } else if (opts.tex === 'sand') {
+      applyWorldNoise(m, { freq: 0.042, colAmp: 0.095, roughAmp: 0.08, warmTint: [1.06, 1.00, 0.90], coolTint: [0.95, 0.93, 0.98] });
+    } else if (opts.tex === 'road') {
+      applyWorldNoise(m, { freq: 0.085, colAmp: 0.075, roughAmp: 0.11, warmTint: [1.04, 1.01, 0.95], coolTint: [0.93, 0.94, 0.97] });
+    }
     matCache[key] = m;
     return m;
   }
@@ -1762,6 +1853,102 @@
     return new THREE.CanvasTexture(c);
   }
   var spriteTex = softSpriteTexture();
+  var particleSprites = (function makeParticleSprites() {
+    function makeTex(size, draw) {
+      var c = document.createElement('canvas'); c.width = c.height = size;
+      var g = c.getContext('2d');
+      draw(g, size);
+      var t = new THREE.CanvasTexture(c);
+      if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+    // Cherry blossom petal
+    var petal = makeTex(64, function (g, s) {
+      g.translate(s / 2, s / 2);
+      g.rotate(-0.35);
+      var grad = g.createRadialGradient(-4, -6, 2, 0, 0, 26);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.7, 'rgba(255,236,242,0.92)');
+      grad.addColorStop(1, 'rgba(255,210,224,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(0, -24);
+      g.bezierCurveTo(18, -18, 22, 8, 2, 24);
+      g.bezierCurveTo(-2, 18, -4, 18, -6, 24);
+      g.bezierCurveTo(-22, 8, -18, -18, 0, -24);
+      g.fill();
+    });
+    // Autumn leaf
+    var leaf = makeTex(64, function (g, s) {
+      g.translate(s / 2, s / 2);
+      g.rotate(0.4);
+      var grad = g.createLinearGradient(0, -24, 0, 24);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(1, 'rgba(235,200,170,0.92)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(0, -25);
+      g.quadraticCurveTo(16, -12, 22, 0);
+      g.quadraticCurveTo(10, 14, 0, 24);
+      g.quadraticCurveTo(-10, 14, -22, 0);
+      g.quadraticCurveTo(-16, -12, 0, -25);
+      g.fill();
+      g.strokeStyle = 'rgba(120,60,20,0.35)';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, -20); g.lineTo(0, 22); g.stroke();
+    });
+    // 6-point snowflake crystal
+    var snow = makeTex(64, function (g, s) {
+      g.translate(s / 2, s / 2);
+      var halo = g.createRadialGradient(0, 0, 2, 0, 0, 28);
+      halo.addColorStop(0, 'rgba(255,255,255,0.95)');
+      halo.addColorStop(0.5, 'rgba(235,248,255,0.45)');
+      halo.addColorStop(1, 'rgba(220,240,255,0)');
+      g.fillStyle = halo;
+      g.beginPath(); g.arc(0, 0, 28, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.95)';
+      g.lineCap = 'round';
+      for (var k = 0; k < 6; k++) {
+        g.save();
+        g.rotate(k * Math.PI / 3);
+        g.lineWidth = 2.4;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -22); g.stroke();
+        g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(0, -13); g.lineTo(-6, -18); g.moveTo(0, -13); g.lineTo(6, -18); g.stroke();
+        g.restore();
+      }
+    });
+    // Multi-lobed painterly smoke cloud puff
+    var smoke = makeTex(64, function (g) {
+      var lobes = [[32, 32, 22, 0.72], [22, 28, 16, 0.55], [42, 30, 15, 0.52], [28, 40, 15, 0.48], [38, 22, 13, 0.46]];
+      for (var i = 0; i < lobes.length; i++) {
+        var l = lobes[i];
+        var grad = g.createRadialGradient(l[0], l[1], 1, l[0], l[1], l[2]);
+        grad.addColorStop(0, 'rgba(255,255,255,' + l[3] + ')');
+        grad.addColorStop(0.55, 'rgba(245,242,238,' + (l[3] * 0.55).toFixed(2) + ')');
+        grad.addColorStop(1, 'rgba(230,226,220,0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(l[0], l[1], l[2], 0, Math.PI * 2); g.fill();
+      }
+    });
+    // Crisp additive 4-point combat spark / ember flare
+    var spark = makeTex(64, function (g, s) {
+      var h = s / 2;
+      var core = g.createRadialGradient(h, h, 1, h, h, 26);
+      core.addColorStop(0, 'rgba(255,255,255,1)');
+      core.addColorStop(0.25, 'rgba(255,244,210,0.85)');
+      core.addColorStop(0.65, 'rgba(255,190,100,0.22)');
+      core.addColorStop(1, 'rgba(255,140,40,0)');
+      g.fillStyle = core;
+      g.fillRect(0, 0, s, s);
+      g.fillStyle = 'rgba(255,255,255,0.92)';
+      g.beginPath();
+      g.moveTo(h, 4); g.lineTo(h + 3, h - 3); g.lineTo(s - 4, h); g.lineTo(h + 3, h + 3);
+      g.lineTo(h, s - 4); g.lineTo(h - 3, h + 3); g.lineTo(4, h); g.lineTo(h - 3, h - 3);
+      g.closePath(); g.fill();
+    });
+    return { petal: petal, leaf: leaf, snow: snow, smoke: smoke, spark: spark };
+  })();
   function glowSprite(color, scale, opacity, x, y, z, parent) {
     var s = new THREE.Sprite(new THREE.SpriteMaterial({
       map: spriteTex, color: color, transparent: true, opacity: opacity, depthWrite: false, fog: false
@@ -1878,6 +2065,94 @@
       skyGroup.add(cg);
       clouds.push({ obj: cg, ang: ang, rad: rad, hgt: hgt, speed: rr(0.0022, 0.0055) });
     }
+  })();
+
+  // ---------- volumetric sun-shaft light beams (3D Fresnel cones, WebXR & desktop safe) ----------
+  var VOL_STAGE_OPACITY = [0.13, 0.10, 0.19, 0.14, 0.04];
+  var volumetricShafts = (function buildVolumetricShafts() {
+    var grp = new THREE.Group();
+    grp.userData.noMerge = true;
+    var mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false,
+      uniforms: {
+        uColor: { value: new THREE.Color(0xffe6b8) },
+        uOpacity: { value: 0.13 },
+        uTime: { value: 0.0 }
+      },
+      vertexShader:
+        'varying vec2 vUv; varying vec3 vNormalW; varying vec3 vWorldP;\n' +
+        'void main() {\n' +
+        '  vUv = uv;\n' +
+        '  vec4 wp = modelMatrix * vec4(position, 1.0);\n' +
+        '  vWorldP = wp.xyz;\n' +
+        '  vNormalW = normalize(mat3(modelMatrix) * normal);\n' +
+        '  gl_Position = projectionMatrix * viewMatrix * wp;\n' +
+        '}',
+      fragmentShader:
+        'varying vec2 vUv; varying vec3 vNormalW; varying vec3 vWorldP;\n' +
+        'uniform vec3 uColor; uniform float uOpacity; uniform float uTime;\n' +
+        'void main() {\n' +
+        '  vec3 viewDir = normalize(cameraPosition - vWorldP);\n' +
+        '  float ndv = abs(dot(normalize(vNormalW), viewDir));\n' +
+        '  float edgeSoft = pow(ndv, 1.45);\n' +
+        '  float vFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.18, vUv.y);\n' +
+        '  float shimmer = 0.72 + 0.28 * sin(vUv.x * 18.8495 + uTime * 0.45 + vUv.y * 5.0);\n' +
+        '  float a = edgeSoft * vFade * shimmer * uOpacity;\n' +
+        '  if (a < 0.002) discard;\n' +
+        '  gl_FragColor = vec4(uColor * a, a);\n' +
+        '  #include <tonemapping_fragment>\n' +
+        '  #include <colorspace_fragment>\n' +
+        '}'
+    });
+    // Open-ended tapered light-beam cones distributed around the mid-ground
+    var coneGeo = new THREE.CylinderGeometry(1.6, 5.8, 58, 16, 1, true);
+    var specs = [
+      { x: -24, z: -28, s: 1.05 },
+      { x:  18, z: -34, s: 1.20 },
+      { x:  38, z: -12, s: 0.95 },
+      { x: -36, z:  14, s: 1.15 },
+      { x:  28, z:  28, s: 1.00 },
+      { x:  -8, z:  38, s: 1.10 },
+      { x:  -2, z: -52, s: 1.35 }
+    ];
+    var beams = [];
+    for (var i = 0; i < specs.length; i++) {
+      var sp = specs[i];
+      var m = new THREE.Mesh(coneGeo, mat);
+      m.position.set(sp.x, 26, sp.z);
+      m.scale.set(sp.s, 1.0, sp.s);
+      m.frustumCulled = false;
+      m.renderOrder = 2;
+      grp.add(m);
+      beams.push(m);
+    }
+    scene.add(grp);
+    var _up = new THREE.Vector3(0, 1, 0);
+    var _sunN = new THREE.Vector3();
+    var _q = new THREE.Quaternion();
+    return {
+      group: grp,
+      mat: mat,
+      update: function (cx, cz, sunOff, sunColor, stageIdx, timeNow, quality) {
+        var show = quality !== 'low' && !reducedMotion;
+        grp.visible = show;
+        if (!show) return;
+        grp.position.set(cx, 0, cz);
+        _sunN.copy(sunOff).normalize();
+        _q.setFromUnitVectors(_up, _sunN);
+        for (var bi = 0; bi < beams.length; bi++) {
+          beams[bi].quaternion.copy(_q);
+        }
+        mat.uniforms.uColor.value.copy(sunColor);
+        var targetOp = VOL_STAGE_OPACITY[stageIdx] != null ? VOL_STAGE_OPACITY[stageIdx] : 0.12;
+        mat.uniforms.uOpacity.value += (targetOp - mat.uniforms.uOpacity.value) * 0.08;
+        mat.uniforms.uTime.value = timeNow;
+      }
+    };
   })();
 
   // ---------- road spline (10x scale: each stage is a long journey) ----------
@@ -2033,7 +2308,7 @@
     var mtnMatCache = {};
     function getMtnMat(tintHex) {
       if (!mtnMatCache[tintHex]) {
-        mtnMatCache[tintHex] = new THREE.MeshStandardMaterial({
+        mtnMatCache[tintHex] = applyWorldNoise(new THREE.MeshStandardMaterial({
           color: tintHex,
           vertexColors: true,
           flatShading: true,
@@ -2042,7 +2317,7 @@
           normalMap: normalTex.stone,
           normalScale: new THREE.Vector2(0.82, 0.82),
           roughnessMap: roughTex.stone
-        });
+        }), { freq: 0.022, colAmp: 0.12, roughAmp: 0.08, warmTint: [1.05, 1.01, 0.94], coolTint: [0.90, 0.95, 1.06] });
       }
       return mtnMatCache[tintHex];
     }
@@ -2180,9 +2455,9 @@
     g.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+    var m = new THREE.Mesh(g, applyWorldNoise(new THREE.MeshStandardMaterial({
       color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0.0, flatShading: false
-    }));
+    }), { freq: 0.036, colAmp: 0.10, roughAmp: 0.08, warmTint: [1.06, 1.03, 0.91], coolTint: [0.89, 0.97, 0.95] }));
     m.receiveShadow = true;
     world.add(m);
   })();
@@ -3010,34 +3285,44 @@
     birds.push({ obj: bird, wingL: wingL, wingR: wingR, phase: bi * 2.1, radius: 30 + bi * 7, height: 16 + bi * 2.4, speed: 0.045 + bi * 0.008 });
   }
 
-  // ---------- drifting particles (petals / leaves / snow) ----------
+  // ---------- drifting particles (petals / leaves / snow / dust) ----------
   var particleSystems = [];
-  function makeParticles(tCenter, color, count, size, fall, windX, windZ) {
+  function makeParticles(tCenter, colors, count, size, fall, windX, windZ, tex, opacity) {
     var center = posAt(tCenter, 0, 0);
     var positions = new Float32Array(count * 3);
+    var colArr = new Float32Array(count * 3);
+    var palette = Array.isArray(colors) ? colors : [colors];
+    var cTmp = new THREE.Color();
     var meta = [];
     for (var i = 0; i < count; i++) {
-      var a = rr(0, Math.PI * 2), rad = Math.sqrt(rand()) * 19;
+      var a = rr(0, Math.PI * 2), rad = Math.sqrt(rand()) * 21;
       positions[i * 3] = center.x + Math.cos(a) * rad;
-      positions[i * 3 + 1] = rr(0.4, 8);
+      positions[i * 3 + 1] = rr(0.4, 8.8);
       positions[i * 3 + 2] = center.z + Math.sin(a) * rad * 0.85;
-      meta.push({ phase: rr(0, Math.PI * 2), speed: rr(0.7, 1.3) });
+      cTmp.setHex(palette[i % palette.length]);
+      var br = rr(0.88, 1.08);
+      colArr[i * 3] = Math.min(1, cTmp.r * br);
+      colArr[i * 3 + 1] = Math.min(1, cTmp.g * br);
+      colArr[i * 3 + 2] = Math.min(1, cTmp.b * br);
+      meta.push({ phase: rr(0, Math.PI * 2), speed: rr(0.7, 1.35) });
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
     var pts = new THREE.Points(geo, new THREE.PointsMaterial({
-      color: color, size: size, map: spriteTex, transparent: true, opacity: 0.85,
+      color: 0xffffff, vertexColors: true, size: size, map: tex || spriteTex,
+      transparent: true, opacity: opacity == null ? 0.90 : opacity, alphaTest: 0.03,
       depthWrite: false, sizeAttenuation: true
     }));
     scene.add(pts);
     particleSystems.push({ pts: pts, meta: meta, fall: fall, center: center, windX: windX || 0, windZ: windZ || 0 });
   }
   if (!reducedMotion) {
-    makeParticles(0.1, 0xf7a8c4, 230, 0.52, 0.55, 0.55, 0.2);   // spring petals
-    makeParticles(0.3, 0xf7e28a, 150, 0.4, 0.32, 0.4, 0.12);    // summer pollen
-    makeParticles(0.5, 0xe8722a, 210, 0.57, 0.72, 1.0, 0.35);   // autumn leaves
-    makeParticles(0.7, 0xf0d49a, 200, 0.42, 0.4, 2.3, 0.8);     // desert dust
-    makeParticles(0.9, 0xffffff, 340, 0.44, 0.9, 1.15, 0.45);   // winter snow
+    makeParticles(0.1, [0xffb4ce, 0xf892b8, 0xffe0eb, 0xfff4f8], 260, 0.62, 0.52, 0.58, 0.22, particleSprites.petal, 0.92); // spring petals
+    makeParticles(0.3, [0xfff0a0, 0xd8f58a, 0xffffff], 180, 0.42, 0.28, 0.42, 0.14, spriteTex, 0.82);                      // summer pollen
+    makeParticles(0.5, [0xf07824, 0xd84c1e, 0xf5b832, 0xc83a22], 240, 0.68, 0.70, 1.05, 0.36, particleSprites.leaf, 0.94); // autumn leaves
+    makeParticles(0.7, [0xf2d49a, 0xe2bc76, 0xd6aa62], 220, 0.58, 0.38, 2.35, 0.82, particleSprites.smoke, 0.56);          // desert dust
+    makeParticles(0.9, [0xffffff, 0xe8f6ff, 0xd8eeff], 380, 0.54, 0.88, 1.18, 0.46, particleSprites.snow, 0.94);           // winter snow
   }
 
 
@@ -7047,21 +7332,31 @@
   });
 
   // ----- particles, damage numbers, projectiles -----
-  function spawnParticle(pos, vel, color, size, life, grav, isSmoke) {
-    if (particles.length > 280) {
+  function spawnParticle(pos, vel, color, size, life, grav, isSmoke, isSpark) {
+    if (particles.length > 320) {
       var old = particles.shift();
       scene.remove(old.mesh);
       if (old.mesh.material.dispose) old.mesh.material.dispose();
     }
     var mesh;
     if (isSmoke) {
-      mesh = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: spriteTex, color: color, transparent: true, opacity: 0.55, depthWrite: false
-      }));
+      var smMat = new THREE.SpriteMaterial({
+        map: particleSprites.smoke, color: color, transparent: true, opacity: 0.56, depthWrite: false
+      });
+      smMat.rotation = rr(0, Math.PI * 2);
+      mesh = new THREE.Sprite(smMat);
       mesh.scale.set(size, size, 1);
+    } else if (isSpark) {
+      var spMat = new THREE.SpriteMaterial({
+        map: particleSprites.spark, color: color, transparent: true, opacity: 0.95,
+        depthWrite: false, blending: THREE.AdditiveBlending
+      });
+      spMat.rotation = rr(0, Math.PI);
+      mesh = new THREE.Sprite(spMat);
+      mesh.scale.set(size * 2.2, size * 2.2, 1);
     } else {
       mesh = new THREE.Mesh(icoGeo0, new THREE.MeshLambertMaterial({
-        color: color, emissive: color, emissiveIntensity: 0.55, flatShading: true, transparent: true
+        color: color, emissive: color, emissiveIntensity: 0.65, flatShading: true, transparent: true
       }));
       mesh.scale.set(size, size, size);
     }
@@ -7069,17 +7364,18 @@
     scene.add(mesh);
     particles.push({
       mesh: mesh, vel: vel, life: life, maxLife: life, grav: grav,
-      size: size, smoke: !!isSmoke,
-      spin: new THREE.Vector3(rr(-6, 6), rr(-6, 6), rr(-6, 6))
+      size: size, smoke: !!isSmoke, spark: !!isSpark,
+      spin: new THREE.Vector3(rr(-6, 6), rr(-6, 6), rr(-2.2, 2.2))
     });
   }
   function burst(pos, colors, count, speed, size, life, grav, smoke) {
     for (var i = 0; i < count; i++) {
       var a = rr(0, Math.PI * 2), up = rr(-0.25, 1);
       var sp = speed * rr(0.35, 1.1);
+      var makeSpark = !smoke && count >= 6 && (i % 4 === 0);
       spawnParticle(pos.clone(),
-        new THREE.Vector3(Math.cos(a) * sp, up * sp, Math.sin(a) * sp),
-        pick(colors), size * rr(0.6, 1.5), life * rr(0.6, 1.25), grav, smoke);
+        new THREE.Vector3(Math.cos(a) * sp * (makeSpark ? 1.25 : 1), up * sp * (makeSpark ? 1.15 : 1), Math.sin(a) * sp * (makeSpark ? 1.25 : 1)),
+        pick(colors), size * rr(0.6, 1.5), life * rr(0.55, 1.2), grav * (makeSpark ? 0.45 : 1), smoke, makeSpark);
     }
   }
   function spawnDamageNum(worldPos, text, color, big) {
@@ -9239,9 +9535,15 @@
       pt.mesh.position.addScaledVector(pt.vel, dt);
       var lf = pt.life / pt.maxLife;
       if (pt.smoke) {
-        var grow = pt.size * (1.7 - lf * 0.9);
+        var grow = pt.size * (1.75 - lf * 0.92);
         pt.mesh.scale.set(grow, grow, 1);
-        pt.mesh.material.opacity = 0.5 * Math.min(1, lf * 2.4);
+        pt.mesh.material.rotation += pt.spin.z * 0.35 * dt;
+        pt.mesh.material.opacity = 0.54 * Math.min(1, lf * 2.4);
+      } else if (pt.spark) {
+        var sScale = pt.size * (1.4 + lf * 1.4);
+        pt.mesh.scale.set(sScale, sScale, 1);
+        pt.mesh.material.rotation += pt.spin.z * 1.2 * dt;
+        pt.mesh.material.opacity = Math.min(1, lf * 2.0);
       } else {
         pt.mesh.rotation.x += pt.spin.x * dt;
         pt.mesh.rotation.y += pt.spin.y * dt;
@@ -10751,13 +11053,17 @@
         uVibrance: { value: 0.14 },
         uContrast: { value: 1.045 },
         uVignette: { value: 0.16 },
-        uOverdrive: { value: 0.0 }
+        uOverdrive: { value: 0.0 },
+        uSunUv: { value: new THREE.Vector2(0.5, 0.8) },
+        uGodRayAmt: { value: 0.0 },
+        uSunColor: { value: new THREE.Color(0xffe6b8) }
       },
       vertexShader: fsVert,
       fragmentShader:
         'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tBloom;' +
         'uniform float uExposure; uniform float uBloomStrength; uniform vec3 uShadowTint; uniform vec3 uHighlightTint;' +
         'uniform float uVibrance; uniform float uContrast; uniform float uVignette; uniform float uOverdrive;' +
+        'uniform vec2 uSunUv; uniform float uGodRayAmt; uniform vec3 uSunColor;' +
         'vec3 acesRRTAndODT(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }' +
         'vec3 acesFilmic(vec3 col){' +
         '  const mat3 ACESIn = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);' +
@@ -10768,6 +11074,19 @@
         'void main(){' +
         '  vec3 hdr = texture2D(tScene, vUv).rgb * uExposure;' +
         '  if (uBloomStrength > 0.001) hdr += texture2D(tBloom, vUv).rgb * uBloomStrength;' +
+        '  if (uGodRayAmt > 0.002) {' +
+        '    vec2 delta = (uSunUv - vUv) * (0.58 / 8.0);' +
+        '    vec2 coord = vUv;' +
+        '    float weight = 1.0;' +
+        '    vec3 rays = vec3(0.0);' +
+        '    for (int i = 0; i < 8; i++) {' +
+        '      coord += delta;' +
+        '      rays += texture2D(tBloom, clamp(coord, vec2(0.0), vec2(1.0))).rgb * weight;' +
+        '      weight *= 0.84;' +
+        '    }' +
+        '    float sunFall = exp(-length(vUv - uSunUv) * 1.45);' +
+        '    hdr += (rays * 0.14 + uSunColor * sunFall * 0.16) * uGodRayAmt;' +
+        '  }' +
         '  vec3 col = acesFilmic(hdr);' +
         '  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));' +
         '  float shW = pow(1.0 - clamp(luma, 0.0, 1.0), 2.1);' +
@@ -10796,6 +11115,8 @@
     var curHigh = new THREE.Vector3(1.05, 1.02, 0.95);
     var curVib = 0.14, curCon = 1.045, curBloom = 0.24, curVig = 0.16, curOd = 0.0;
     var tmpSh = new THREE.Vector3(), tmpHi = new THREE.Vector3();
+    var _sunWorld = new THREE.Vector3(), _camDir = new THREE.Vector3(), _sunDirN = new THREE.Vector3();
+    var GODRAY_STAGE = [0.24, 0.18, 0.36, 0.26, 0.06];
     var lastW = 0, lastH = 0, lastSamples = -1;
 
     function createTargets() {
@@ -10878,7 +11199,21 @@
           renderer.render(blurScene, postCam);
         }
 
-        // 3) Final ACES Filmic + Seasonal Color Grade + Vignette composite to screen
+        // Compute screen-space sun position for crepuscular volumetric god-rays
+        var godRayAmt = 0.0;
+        if (useBloom) {
+          _sunDirN.copy(atmoCur.glow).normalize();
+          camera.getWorldDirection(_camDir);
+          var facingSun = _camDir.dot(_sunDirN);
+          if (facingSun > 0.15) {
+            _sunWorld.copy(castle.position).add(atmoCur.glow).project(camera);
+            gradeMat.uniforms.uSunUv.value.set(_sunWorld.x * 0.5 + 0.5, _sunWorld.y * 0.5 + 0.5);
+            var stageRay = GODRAY_STAGE[currentStage] != null ? GODRAY_STAGE[currentStage] : 0.22;
+            godRayAmt = Math.min(1, (facingSun - 0.15) / 0.65) * stageRay;
+          }
+        }
+
+        // 3) Final ACES Filmic + Seasonal Color Grade + Crepuscular Rays + Vignette composite to screen
         gradeMat.uniforms.tScene.value = sceneRT.texture;
         gradeMat.uniforms.tBloom.value = useBloom ? bloomA.texture : sceneRT.texture;
         gradeMat.uniforms.uExposure.value = atmoCur.exposure;
@@ -10889,6 +11224,8 @@
         gradeMat.uniforms.uContrast.value = curCon;
         gradeMat.uniforms.uVignette.value = curVig;
         gradeMat.uniforms.uOverdrive.value = curOd;
+        gradeMat.uniforms.uGodRayAmt.value = godRayAmt;
+        gradeMat.uniforms.uSunColor.value.copy(atmoCur.sun);
 
         renderer.setRenderTarget(null);
         renderer.render(gradeScene, postCam);
@@ -11198,9 +11535,12 @@
         });
       }
 
-      // sun shadow follows the castle
-      sun.position.set(castle.position.x + atmoCur.sunOff.x, atmoCur.sunOff.y, castle.position.z + atmoCur.sunOff.z);
-      sun.target.position.copy(castle.position);
+      // sun shadow follows the castle (texel-snapped to prevent shadow-edge swimming)
+      var snapStep = 0.125;
+      var sx = Math.round(castle.position.x / snapStep) * snapStep;
+      var sz = Math.round(castle.position.z / snapStep) * snapStep;
+      sun.position.set(sx + atmoCur.sunOff.x, atmoCur.sunOff.y, sz + atmoCur.sunOff.z);
+      sun.target.position.set(sx, castle.position.y, sz);
       sun.target.updateMatrixWorld();
 
       // ambient motion
@@ -11251,8 +11591,11 @@
         if (roughTex && roughTex.water) roughTex.water.offset.set(wx * 0.72, -wy * 0.85);
       }
 
+      if (volumetricShafts) {
+        volumetricShafts.update(castle.position.x, castle.position.z, atmoCur.sunOff, atmoCur.sun, currentStage, elapsed, gameSettings.quality);
+      }
       shadowFrame++;
-      renderer.shadowMap.needsUpdate = (shadowFrame === 1 || shadowFrame % 2 === 0);
+      renderer.shadowMap.needsUpdate = (!isSoftwareGPU && gameSettings.quality === 'high') ? true : (shadowFrame === 1 || shadowFrame % 2 === 0);
       postPipeline.render(rawDt, isOdNow);
       // a frame rendered fine, so any earlier transient error banner
       // (which otherwise stays on screen forever) can come down
