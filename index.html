@@ -3262,21 +3262,162 @@
     glowSprite(0xffd280, 2.4, 0.42, 0, 2.5, 2.2, g);
     world.add(g); register(p.x, p.z, 3.6 * s);
   }
+  var toriiGates = [];
   function toriiArch(t) {
     var f = frameAt(t);
+    var roadY = bridgeBump(t);
     var g = new THREE.Group();
-    g.position.set(f.p.x, bridgeBump(t), f.p.z);
+    g.position.set(f.p.x, roadY, f.p.z);
     g.rotation.y = f.yaw;
+    // Anchored stone plinth bases stay on the ground after collapse
     [-4.3, 4.3].forEach(function (px) {
-      cyl(0.32, 0.38, 7.2, 10, 0xd43b33, px, 3.6, 0, g, { tex: 'wood' });
-      box(1.1, 0.6, 1.1, 0x3b3836, px, 0.3, 0, g, { tex: 'stone' });
+      var plinth = box(1.15, 0.65, 1.15, 0x3b3836, px, 0.32, 0, g, { tex: 'stone' });
+      plinth.userData.noMerge = true;
     });
-    box(10.6, 0.52, 0.72, 0xd43b33, 0, 7.15, 0, g, { tex: 'wood' });
-    box(11.4, 0.36, 0.96, 0x2f2c2a, 0, 7.58, 0, g, { tex: 'stone' });
-    box(9.2, 0.38, 0.46, 0xd43b33, 0, 5.85, 0, g, { tex: 'wood' });
-    box(0.85, 1.25, 0.26, 0x24201e, 0, 6.5, 0, g);
-    box(0.62, 0.92, 0.30, 0xe2af46, 0, 6.5, 0, g, { metal: 0.8, rough: 0.3, cast: false });
-    world.add(g);
+    var pieces = [];
+    function makePiece(px, py, pz, halfH, buildFn) {
+      var pg = new THREE.Group();
+      pg.position.set(px, py, pz);
+      buildFn(pg);
+      pg.traverse(function (o) { if (o.isMesh) o.userData.noMerge = true; });
+      g.add(pg);
+      pieces.push({
+        grp: pg,
+        initPos: new THREE.Vector3(px, py, pz),
+        vel: new THREE.Vector3(),
+        angVel: new THREE.Vector3(),
+        halfH: halfH,
+        bounced: false,
+        settled: false
+      });
+      return pg;
+    }
+    // Left & right crimson pillars (topple outward when struck)
+    makePiece(-4.3, 3.8, 0, 0.38, function (pg) {
+      cyl(0.32, 0.38, 6.7, 10, 0xd43b33, 0, 0, 0, pg, { tex: 'wood' });
+    });
+    makePiece(4.3, 3.8, 0, 0.38, function (pg) {
+      cyl(0.32, 0.38, 6.7, 10, 0xd43b33, 0, 0, 0, pg, { tex: 'wood' });
+    });
+    // Upper kasagi beam + dark stone cap split into left & right halves that snap in the middle
+    makePiece(-2.8, 7.34, 0, 0.44, function (pg) {
+      box(5.3, 0.52, 0.72, 0xd43b33, 0, -0.18, 0, pg, { tex: 'wood' });
+      box(5.7, 0.36, 0.96, 0x2f2c2a, -0.2, 0.24, 0, pg, { tex: 'stone' });
+    });
+    makePiece(2.8, 7.34, 0, 0.44, function (pg) {
+      box(5.3, 0.52, 0.72, 0xd43b33, 0, -0.18, 0, pg, { tex: 'wood' });
+      box(5.7, 0.36, 0.96, 0x2f2c2a, 0.2, 0.24, 0, pg, { tex: 'stone' });
+    });
+    // Lower nuki crossbeam split into left & right halves
+    makePiece(-2.3, 5.85, 0, 0.24, function (pg) {
+      box(4.6, 0.38, 0.46, 0xd43b33, 0, 0, 0, pg, { tex: 'wood' });
+    });
+    makePiece(2.3, 5.85, 0, 0.24, function (pg) {
+      box(4.6, 0.38, 0.46, 0xd43b33, 0, 0, 0, pg, { tex: 'wood' });
+    });
+    // Center timber-and-gold shrine plaque
+    makePiece(0, 6.5, 0, 0.32, function (pg) {
+      box(0.85, 1.25, 0.26, 0x24201e, 0, 0, 0, pg);
+      box(0.62, 0.92, 0.30, 0xe2af46, 0, 0, 0, pg, { metal: 0.8, rough: 0.3, cast: false });
+    });
+    scene.add(g);
+    toriiGates.push({ t: t, group: g, pieces: pieces, broken: false, allSettled: false });
+  }
+  function resetToriiGates() {
+    for (var i = 0; i < toriiGates.length; i++) {
+      var gate = toriiGates[i];
+      gate.broken = false;
+      gate.allSettled = false;
+      for (var pi = 0; pi < gate.pieces.length; pi++) {
+        var pc = gate.pieces[pi];
+        pc.grp.position.copy(pc.initPos);
+        pc.grp.rotation.set(0, 0, 0);
+        pc.vel.set(0, 0, 0);
+        pc.angVel.set(0, 0, 0);
+        pc.bounced = false;
+        pc.settled = false;
+      }
+    }
+  }
+  function updateToriiGates(dt) {
+    for (var i = 0; i < toriiGates.length; i++) {
+      var gate = toriiGates[i];
+      if (!gate.broken) {
+        if (circDistT(u, gate.t) * curveLen < 3.6) {
+          gate.broken = true;
+          gate.allSettled = false;
+          var dirZ = (typeof speed === 'number' && speed < -0.5) ? -1 : 1;
+          var f = frameAt(gate.t);
+          var basePos = new THREE.Vector3(f.p.x, bridgeBump(gate.t), f.p.z);
+          // Give each snapped piece outward + forward crash impulse
+          var specs = [
+            // 0: left pillar, 1: right pillar
+            { vx: -4.2, vy: 2.6, vz: 3.4 * dirZ, rx: 0.9 * dirZ, ry: -0.6, rz: 2.35 },
+            { vx: 4.2, vy: 2.6, vz: 3.4 * dirZ, rx: 0.9 * dirZ, ry: 0.6, rz: -2.35 },
+            // 2: top beam L, 3: top beam R
+            { vx: -5.4, vy: 4.8, vz: 5.2 * dirZ, rx: 2.1 * dirZ, ry: -1.3, rz: 1.85 },
+            { vx: 5.4, vy: 4.8, vz: 5.2 * dirZ, rx: 2.1 * dirZ, ry: 1.3, rz: -1.85 },
+            // 4: lower beam L, 5: lower beam R
+            { vx: -4.8, vy: 3.6, vz: 4.6 * dirZ, rx: 1.8 * dirZ, ry: -1.6, rz: 2.2 },
+            { vx: 4.8, vy: 3.6, vz: 4.6 * dirZ, rx: 1.8 * dirZ, ry: 1.6, rz: -2.2 },
+            // 6: center plaque
+            { vx: rr(-1.4, 1.4), vy: 6.2, vz: 6.8 * dirZ, rx: 4.5 * dirZ, ry: 2.8, rz: 2.2 }
+          ];
+          for (var pi = 0; pi < gate.pieces.length; pi++) {
+            var pc = gate.pieces[pi], sp = specs[pi] || specs[6];
+            pc.vel.set(sp.vx + rr(-0.6, 0.6), sp.vy + rr(-0.4, 0.5), sp.vz + rr(-0.6, 0.6));
+            pc.angVel.set(sp.rx, sp.ry, sp.rz);
+            pc.bounced = false;
+            pc.settled = false;
+          }
+          if (typeof sfx !== 'undefined') sfx.play('explosion', 0.65);
+          if (typeof shake === 'number') shake = Math.max(shake, reducedMotion ? 0.05 : 0.28);
+          if (typeof spawnParticle === 'function') {
+            for (var spI = 0; spI < 24; spI++) {
+              var col = spI % 3 === 0 ? 0xd43b33 : (spI % 3 === 1 ? 0x8a4a2a : 0xdccbb0);
+              var off = new THREE.Vector3(
+                f.right.x * rr(-4.2, 4.2) + f.tan.x * rr(-0.8, 0.8),
+                rr(1.8, 7.2),
+                f.right.z * rr(-4.2, 4.2) + f.tan.z * rr(-0.8, 0.8)
+              );
+              var vel = new THREE.Vector3(
+                f.right.x * rr(-5.5, 5.5) + f.tan.x * dirZ * rr(1.5, 6.5),
+                rr(2.5, 7.5),
+                f.right.z * rr(-5.5, 5.5) + f.tan.z * dirZ * rr(1.5, 6.5)
+              );
+              spawnParticle(basePos.clone().add(off), vel, col, rr(0.28, 0.62), rr(0.7, 1.35), -14, false);
+            }
+          }
+        }
+      } else if (!gate.allSettled) {
+        var anyMoving = false;
+        for (var j = 0; j < gate.pieces.length; j++) {
+          var p = gate.pieces[j];
+          if (p.settled) continue;
+          anyMoving = true;
+          p.vel.y -= 24.0 * dt;
+          p.grp.position.addScaledVector(p.vel, dt);
+          p.grp.rotation.x += p.angVel.x * dt;
+          p.grp.rotation.y += p.angVel.y * dt;
+          p.grp.rotation.z += p.angVel.z * dt;
+          if (p.grp.position.y <= p.halfH) {
+            p.grp.position.y = p.halfH;
+            if (!p.bounced && Math.abs(p.vel.y) > 2.2) {
+              p.bounced = true;
+              p.vel.y = -p.vel.y * 0.24;
+              p.vel.x *= 0.48;
+              p.vel.z *= 0.48;
+              p.angVel.multiplyScalar(0.38);
+            } else {
+              p.vel.set(0, 0, 0);
+              p.angVel.set(0, 0, 0);
+              p.settled = true;
+            }
+          }
+        }
+        if (!anyMoving) gate.allSettled = true;
+      }
+    }
   }
   function coastalLighthouse(t, side) {
     var f = frameAt(t), p = posAt(t, side, 0);
@@ -6794,39 +6935,119 @@
   function buildCheckpost(def) {
     var th = ENEMY_THEMES[def.zone];
     var f = frameAt(def.t);
+    var roadY = bridgeBump(def.t);
     var g = new THREE.Group();
-    g.position.set(f.p.x, bridgeBump(def.t), f.p.z);
+    g.position.set(f.p.x, roadY, f.p.z);
     g.rotation.y = f.yaw;
-    addGlbMeshes('enemy_checkpost', 'enemy_checkpost', g, { theme: th, noMerge: true });
-    [-4.45, 4.45].forEach(function (tx) {
-      var lamp = glowSprite(0xffc95e, 2.2, 0.62, tx, 6.2, -1.65, g);
-      lamp.material = lamp.material.clone();
-    });
-    if (def.zone === 0) {
-      // Spring: crimson pagoda eaves & golden finials on checkpost towers
-      [-4.45, 4.45].forEach(function (tx) {
-        box(3.4, 0.24, 3.4, 0xb8323a, tx, 7.2, 0, g, { tex: 'shingle', cast: false });
-        cyl(0.06, 0.12, 1.3, 6, 0xe2af46, tx, 8.9, 0, g, { metal: 0.85, rough: 0.28, cast: false });
+    if (def.zone === 1) {
+      // Summer Riverside Fortified Wall Gate:
+      // Local +X = LEFT (landside green hillside), Local -X = RIGHT (wide river shoreline at sNear ~ 6.2).
+      // Designed after real medieval riverside watergates: stout landside curtain wall + bastion on the left,
+      // road gatehouse arch with iron portcullis over the road, and a compact round water-bastion with a
+      // battered stone cutwater foundation terminating cleanly right at the shoreline (x = -4.8..-6.3).
+      var stoneLight = 0xd6cfc2;
+      var stoneMid = 0xb8b0a2;
+      var stoneWet = 0x6f746e;
+      var woodDark = 0x5c3b22;
+      var woodTrim = 0x8a5a36;
+      var roofGreen = 0x266b46;
+      var ironCol = 0x2c3238;
+      var riverDepth = Math.max(2.2, roadY + 1.2);
+
+      // 1) Central Road Gatehouse Archway (spans road x = -3.3..+3.3)
+      box(7.4, 1.9, 2.8, stoneLight, 0, 5.15, 0, g, { tex: 'stone' });
+      box(7.8, 0.34, 3.15, stoneMid, 0, 6.22, 0, g, { tex: 'stone' });
+      // Stone machicolation corbels & crenellated battlements across the gatehouse
+      for (var bi = -3; bi <= 3; bi++) {
+        box(0.76, 0.72, 0.48, stoneLight, bi * 1.15, 6.66, -1.32, g, { tex: 'stone', cast: false });
+        box(0.76, 0.72, 0.48, stoneLight, bi * 1.15, 6.66, 1.32, g, { tex: 'stone', cast: false });
+      }
+      // Heavy timber & iron-banded gatehouse doors + portcullis bars blocking the road
+      box(5.6, 4.1, 0.36, woodDark, 0, 2.05, 0, g, { tex: 'wood' });
+      for (var gi = -2; gi <= 2; gi++) {
+        box(0.14, 4.2, 0.46, ironCol, gi * 1.05, 2.1, 0, g, { metal: 0.65, rough: 0.4, cast: false });
+      }
+      box(5.7, 0.22, 0.48, ironCol, 0, 1.2, 0, g, { metal: 0.65, rough: 0.4, cast: false });
+      box(5.7, 0.22, 0.48, ironCol, 0, 3.0, 0, g, { metal: 0.65, rough: 0.4, cast: false });
+      // Stone arch voussoir frame & twin gatehouse pilasters
+      [-3.35, 3.35].forEach(function (px) {
+        box(1.1, 4.4, 3.0, stoneMid, px, 2.2, 0, g, { tex: 'stone' });
       });
-    } else if (def.zone === 1) {
-      // Summer: coastal naval signal masts & striped pennants
-      [-4.45, 4.45].forEach(function (tx) {
-        cyl(0.07, 0.09, 2.4, 6, 0x5c3b22, tx, 8.6, 0, g, { tex: 'wood', cast: false });
-        box(0.08, 0.65, 1.6, 0x1e6b68, tx, 9.2, -0.8, g, { cast: false });
+
+      // 2) Landside Gate Tower + Curtain Wall + Hillside Flank Turret (Local +X = LEFT bank)
+      // Main Square Landside Bastion Tower (x = +4.65)
+      box(2.9, 7.6, 3.3, stoneLight, 4.65, 3.8, 0, g, { tex: 'stone' });
+      box(3.3, 1.2, 3.7, stoneMid, 4.65, 0.6, 0, g, { tex: 'stone' });
+      // Timber coastal watch-gallery & pitched emerald hip roof
+      box(3.25, 0.85, 3.65, woodTrim, 4.65, 7.85, 0, g, { tex: 'wood' });
+      cone(2.65, 2.15, 4, roofGreen, 4.65, 9.3, 0, g, { ry: Math.PI / 4, tex: 'shingle' });
+      cyl(0.07, 0.09, 2.4, 6, woodDark, 4.65, 11.2, 0, g, { tex: 'wood', cast: false });
+      box(0.08, 0.65, 1.65, 0x1e6b68, 4.65, 11.85, -0.82, g, { cast: false });
+      // Landside Stepped Curtain Wall anchored firmly into the left hillside (x = +6.0..+12.2)
+      box(6.2, 4.6, 2.0, stoneLight, 9.1, 2.3, 0, g, { tex: 'stone' });
+      box(6.4, 0.32, 2.25, stoneMid, 9.1, 4.7, 0, g, { tex: 'stone' });
+      for (var ci = 0; ci < 5; ci++) {
+        box(0.75, 0.68, 0.44, stoneLight, 6.6 + ci * 1.22, 5.1, -0.88, g, { tex: 'stone', cast: false });
+      }
+      // Landside Buttresses
+      [7.6, 10.4].forEach(function (bx) {
+        box(0.75, 3.2, 2.55, stoneMid, bx, 1.6, 0, g, { tex: 'stone', cast: false });
       });
-    } else if (def.zone === 3) {
-      // Desert: turquoise glazed sandstone domes on flanking bastions
-      [-4.45, 4.45].forEach(function (tx) {
-        blob(1.45, 0x228f8e, tx, 7.75, 0, g, { smooth: true, sy: 0.85, rough: 0.35, metal: 0.15, cast: false });
+      // Hexagonal Hillside Flank Turret (x = +12.4)
+      cyl(1.45, 1.65, 6.0, 6, stoneLight, 12.4, 3.0, 0, g, { tex: 'stone', flat: true });
+      cyl(1.72, 1.68, 0.55, 6, stoneMid, 12.4, 6.1, 0, g, { tex: 'stone', flat: true });
+      cone(1.95, 1.9, 6, roofGreen, 12.4, 7.25, 0, g, { tex: 'shingle' });
+
+      // 3) Riverside Water-Bastion & Cutwater Pier (Local -X = RIGHT shoreline, stops cleanly at s ~ 6.3!)
+      // Deep battered wet-stone masonry foundation & pointed cutwater prow rooted below the waterline
+      cyl(1.88, 2.28, riverDepth + 1.1, 10, stoneWet, -4.65, 1.1 - (riverDepth + 1.1) * 0.5, 0, g, { tex: 'stone', flat: true });
+      // Upstream & downstream triangular stone cutwaters to deflect river current
+      cone(1.05, 2.6, 4, stoneWet, -4.65, 0.15, -2.05, g, { rx: -Math.PI / 2, ry: Math.PI / 4, tex: 'stone', cast: false });
+      cone(1.05, 2.6, 4, stoneWet, -4.65, 0.15, 2.05, g, { rx: Math.PI / 2, ry: Math.PI / 4, tex: 'stone', cast: false });
+      // Round Coastal Water-Tower drum (x = -4.65, outer edge reaches ~ -6.3 right at the water's edge)
+      cyl(1.62, 1.76, 5.9, 12, stoneLight, -4.65, 3.95, 0, g, { tex: 'stone', flat: true });
+      // Cantilevered timber coastal hoarding deck & conical emerald roof
+      cyl(1.96, 1.84, 0.82, 12, woodTrim, -4.65, 7.15, 0, g, { tex: 'wood', flat: true });
+      cone(2.25, 2.25, 12, roofGreen, -4.65, 8.62, 0, g, { tex: 'shingle' });
+      cyl(0.06, 0.08, 2.0, 6, woodDark, -4.65, 10.45, 0, g, { tex: 'wood', cast: false });
+      box(0.07, 0.58, 1.45, 0xd43b33, -4.65, 11.0, -0.72, g, { cast: false });
+      // Compact stone quay-lip + mooring bollard right at the shoreline edge (x = -6.25)
+      box(1.1, riverDepth * 0.65, 2.8, stoneWet, -6.15, 0.45 - riverDepth * 0.325, 0, g, { tex: 'stone', cast: false });
+      cyl(0.18, 0.22, 0.62, 8, ironCol, -6.35, 0.72, -0.95, g, { metal: 0.7, rough: 0.35, cast: false });
+      cyl(0.18, 0.22, 0.62, 8, ironCol, -6.35, 0.72, 0.95, g, { metal: 0.7, rough: 0.35, cast: false });
+
+      // Warm iron wall lanterns flanking the road arch
+      [-3.55, 3.55].forEach(function (tx) {
+        var lamp = glowSprite(0xffc95e, 2.3, 0.65, tx, 5.4, -1.65, g);
+        lamp.material = lamp.material.clone();
       });
-      cone(0.55, 1.6, 9, 0x2e9d5c, -6.9, 0.8, 2.0, g);
-      cone(0.45, 1.25, 9, 0x35a864, 6.95, 0.62, 2.05, g);
-    } else if (def.zone === 4) {
-      blob(1.55, 0xffffff, -4.45, 7.68, 0, g, { sy: 0.32, cast: false });
-      blob(1.55, 0xffffff, 4.45, 7.68, 0, g, { sy: 0.32, cast: false });
-      blob(1.30, 0xffffff, -14.4, 6.05, 0.15, g, { sy: 0.30, cast: false });
-      blob(1.30, 0xffffff, 14.4, 6.05, 0.15, g, { sy: 0.30, cast: false });
-      blob(3.4, 0xffffff, 0, 0.35, -2.3, g, { sy: 0.22, sx: 1.6, cast: false });
+      g.traverse(function (o) { if (o.isMesh) o.userData.noMerge = true; });
+    } else {
+      addGlbMeshes('enemy_checkpost', 'enemy_checkpost', g, { theme: th, noMerge: true });
+      [-4.45, 4.45].forEach(function (tx) {
+        var lamp = glowSprite(0xffc95e, 2.2, 0.62, tx, 6.2, -1.65, g);
+        lamp.material = lamp.material.clone();
+      });
+      if (def.zone === 0) {
+        // Spring: crimson pagoda eaves & golden finials on checkpost towers
+        [-4.45, 4.45].forEach(function (tx) {
+          box(3.4, 0.24, 3.4, 0xb8323a, tx, 7.2, 0, g, { tex: 'shingle', cast: false });
+          cyl(0.06, 0.12, 1.3, 6, 0xe2af46, tx, 8.9, 0, g, { metal: 0.85, rough: 0.28, cast: false });
+        });
+      } else if (def.zone === 3) {
+        // Desert: turquoise glazed sandstone domes on flanking bastions
+        [-4.45, 4.45].forEach(function (tx) {
+          blob(1.45, 0x228f8e, tx, 7.75, 0, g, { smooth: true, sy: 0.85, rough: 0.35, metal: 0.15, cast: false });
+        });
+        cone(0.55, 1.6, 9, 0x2e9d5c, -6.9, 0.8, 2.0, g);
+        cone(0.45, 1.25, 9, 0x35a864, 6.95, 0.62, 2.05, g);
+      } else if (def.zone === 4) {
+        blob(1.55, 0xffffff, -4.45, 7.68, 0, g, { sy: 0.32, cast: false });
+        blob(1.55, 0xffffff, 4.45, 7.68, 0, g, { sy: 0.32, cast: false });
+        blob(1.30, 0xffffff, -14.4, 6.05, 0.15, g, { sy: 0.30, cast: false });
+        blob(1.30, 0xffffff, 14.4, 6.05, 0.15, g, { sy: 0.30, cast: false });
+        blob(3.4, 0xffffff, 0, 0.35, -2.3, g, { sy: 0.22, sx: 1.6, cast: false });
+      }
     }
     var cannons = [];
     if (def.armed || def.shotDmg) {
@@ -9072,6 +9293,7 @@
       else { e.group.visible = false; e.label.style.display = 'none'; hideEnemyExtras(e); }
     });
     enemies.forEach(function (e) { refreshShield(e); });
+    if (typeof resetToriiGates === 'function') resetToriiGates();
     if (teleport) {
       u = STAGE_DEFS[stageIdx].start;
       speed = 0; camInit = false;
@@ -9729,7 +9951,10 @@
 
   function updateCombat(dt) {
     if (shopOpen) { updateWeaponUi(); return; }
-    if (!paused && !gameOver) campaignTime += dt;
+    if (!paused && !gameOver) {
+      campaignTime += dt;
+      if (typeof updateToriiGates === 'function') updateToriiGates(dt);
+    }
     gunTimer = Math.max(0, gunTimer - dt);
     rocketTimer = Math.max(0, rocketTimer - dt);
     gunRecoil = Math.max(0, gunRecoil - dt * 7);
