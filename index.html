@@ -1116,40 +1116,156 @@
   cameraRig.add(camera);
   scene.add(cameraRig);
 
-  // Studio-grade procedural IBL environment map via PMREMGenerator
-  (function buildEnvMap() {
+  // Dynamic per-season procedural HDRI Sky & PMREM IBL (true >1.0 HDR sun radiance + ground bounce)
+  var seasonEnvCache = {};
+  var sharedPmrem = null;
+  var currentEnvStage = -1;
+  var _envSunDir = new THREE.Vector3();
+  var _envColTop = new THREE.Color();
+  var _envColMid = new THREE.Color();
+  var _envColLow = new THREE.Color();
+  var _envColSun = new THREE.Color();
+  var _envColGnd = new THREE.Color();
+
+  function _floatToHalf(val) {
+    if (THREE.DataUtils && THREE.DataUtils.toHalfFloat) return THREE.DataUtils.toHalfFloat(val);
+    var v = Math.max(0, Math.min(65504, val));
+    if (v === 0) return 0;
+    var exp = Math.floor(Math.log2(v));
+    var hExp = exp + 15;
+    if (hExp <= 0) return 0;
+    if (hExp >= 31) return 0x7bff;
+    var mant = Math.round((v / Math.pow(2, exp) - 1) * 1024);
+    if (mant === 1024) { mant = 0; hExp++; }
+    return (hExp << 10) | (mant & 0x3ff);
+  }
+
+  function buildSeasonHDRIEnv(stageIdx, preset) {
+    if (seasonEnvCache[stageIdx]) return seasonEnvCache[stageIdx];
     try {
-      var ec = document.createElement('canvas');
-      ec.width = 256; ec.height = 128;
-      var eg = ec.getContext('2d');
-      var grad = eg.createLinearGradient(0, 0, 0, 128);
-      grad.addColorStop(0.00, '#4c9ad8');
-      grad.addColorStop(0.28, '#9fd6ee');
-      grad.addColorStop(0.49, '#fff2d8');
-      grad.addColorStop(0.52, '#b6a884');
-      grad.addColorStop(0.75, '#647858');
-      grad.addColorStop(1.00, '#3a4636');
-      eg.fillStyle = grad;
-      eg.fillRect(0, 0, 256, 128);
-      // warm directional sun hotspot for crisp brass/steel specular glints
-      var sunG = eg.createRadialGradient(64, 34, 2, 64, 34, 34);
-      sunG.addColorStop(0, 'rgba(255,252,235,1)');
-      sunG.addColorStop(0.35, 'rgba(255,232,180,0.75)');
-      sunG.addColorStop(1, 'rgba(255,220,160,0)');
-      eg.fillStyle = sunG;
-      eg.fillRect(0, 0, 256, 128);
-      var envTex = new THREE.CanvasTexture(ec);
-      envTex.mapping = THREE.EquirectangularReflectionMapping;
-      if ('colorSpace' in envTex) envTex.colorSpace = THREE.SRGBColorSpace;
-      var pmrem = new THREE.PMREMGenerator(renderer);
-      pmrem.compileEquirectangularShader();
-      var envRT = pmrem.fromEquirectangular(envTex);
-      scene.environment = envRT.texture;
-      if ('environmentIntensity' in scene) scene.environmentIntensity = 0.58;
-      envTex.dispose();
-      pmrem.dispose();
-    } catch (err) { /* ignore if PMREM unavailable */ }
-  })();
+      if (!sharedPmrem) {
+        sharedPmrem = new THREE.PMREMGenerator(renderer);
+        sharedPmrem.compileEquirectangularShader();
+      }
+      var W = 256, H = 128;
+      var data = new Uint16Array(W * H * 4);
+      _envColTop.setHex(preset.skyTop);
+      _envColMid.setHex(preset.skyMid);
+      _envColLow.setHex(preset.skyLow);
+      _envColSun.setHex(preset.sun);
+      _envColGnd.setHex(preset.hemiGround);
+      // Align HDRI sun lobe with the stage's directional sun vector
+      _envSunDir.set(preset.sunOff[0], preset.sunOff[1], preset.sunOff[2]).normalize();
+      var isOvercast = stageIdx === 4;
+      var isSunset = stageIdx === 2;
+      var sunPeak = isOvercast ? 3.2 : isSunset ? 14.5 : (stageIdx === 3 ? 16.0 : 12.5);
+      var haloGain = isOvercast ? 0.55 : isSunset ? 1.25 : 0.90;
+      var cloudGain = isOvercast ? 0.42 : 0.24;
+
+      var halfOne = _floatToHalf(1.0);
+      for (var y = 0; y < H; y++) {
+        var v = (y + 0.5) / H; // 0 = nadir (-Y), 1 = zenith (+Y)
+        var lat = (v - 0.5) * Math.PI;
+        var dy = Math.sin(lat);
+        var cosLat = Math.cos(lat);
+        for (var x = 0; x < W; x++) {
+          var u = (x + 0.5) / W;
+          var phi = (u - 0.5) * Math.PI * 2.0;
+          var dx = cosLat * Math.cos(phi);
+          var dz = cosLat * Math.sin(phi);
+
+          var r, g, b;
+          if (dy >= 0.0) {
+            // Smooth Rayleigh zenith-to-horizon sky curve in linear space
+            var t1 = Math.min(1, Math.max(0, dy / 0.22));
+            t1 = t1 * t1 * (3 - 2 * t1);
+            var t2 = Math.min(1, Math.max(0, (dy - 0.14) / 0.62));
+            t2 = t2 * t2 * (3 - 2 * t2);
+            var mr = _envColLow.r + (_envColMid.r - _envColLow.r) * t1;
+            var mg = _envColLow.g + (_envColMid.g - _envColLow.g) * t1;
+            var mb = _envColLow.b + (_envColMid.b - _envColLow.b) * t1;
+            r = mr + (_envColTop.r - mr) * t2;
+            g = mg + (_envColTop.g - mg) * t2;
+            b = mb + (_envColTop.b - mb) * t2;
+
+            // Horizon atmospheric mist & bright sky-cloud deck bands for metallic sheen
+            var hBand = Math.exp(-dy * 8.5);
+            r = r * (1 - hBand * 0.42) + _envColLow.r * (hBand * 0.52);
+            g = g * (1 - hBand * 0.42) + _envColLow.g * (hBand * 0.52);
+            b = b * (1 - hBand * 0.42) + _envColLow.b * (hBand * 0.52);
+
+            var cloudBand = Math.exp(-Math.pow((dy - 0.26) / 0.17, 2.0));
+            var wisp = 0.5 + 0.5 * Math.sin(phi * 3.0 + dy * 14.0) * Math.cos(phi * 5.0 - dy * 9.0);
+            var cLit = cloudBand * wisp * cloudGain;
+            r += (_envColSun.r * 0.65 + 0.35) * cLit;
+            g += (_envColSun.g * 0.65 + 0.35) * cLit;
+            b += (_envColSun.b * 0.65 + 0.35) * cLit;
+
+            // HDR Mie scattering halo + solar disk
+            var sd = Math.max(0.0, dx * _envSunDir.x + dy * _envSunDir.y + dz * _envSunDir.z);
+            var mie = Math.pow(sd, 6.0) * 0.42 * haloGain + Math.pow(sd, 44.0) * 1.9 * haloGain;
+            var core = Math.pow(sd, 340.0) * sunPeak;
+            var sAdd = mie + core;
+            r += _envColSun.r * sAdd;
+            g += _envColSun.g * sAdd;
+            b += _envColSun.b * sAdd;
+          } else {
+            // Ground hemisphere albedo bounce + nadir occlusion
+            var gT = Math.min(1, Math.max(0, -dy / 0.45));
+            gT = gT * gT * (3 - 2 * gT);
+            var nadir = 1.0 - Math.min(0.62, -dy * 0.62);
+            r = (_envColLow.r * (1 - gT) + _envColGnd.r * gT) * nadir;
+            g = (_envColLow.g * (1 - gT) + _envColGnd.g * gT) * nadir;
+            b = (_envColLow.b * (1 - gT) + _envColGnd.b * gT) * nadir;
+            // Subtle warm bounce on sun-facing ground horizon
+            var sdg = Math.max(0.0, dx * _envSunDir.x + dz * _envSunDir.z) * (1.0 - gT);
+            r += _envColSun.r * sdg * 0.16;
+            g += _envColSun.g * sdg * 0.16;
+            b += _envColSun.b * sdg * 0.16;
+          }
+
+          var idx = (y * W + x) * 4;
+          data[idx] = _floatToHalf(r);
+          data[idx + 1] = _floatToHalf(g);
+          data[idx + 2] = _floatToHalf(b);
+          data[idx + 3] = halfOne;
+        }
+      }
+
+      var hdrTex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+      hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+      hdrTex.magFilter = THREE.LinearFilter;
+      hdrTex.minFilter = THREE.LinearFilter;
+      hdrTex.generateMipmaps = false;
+      if ('colorSpace' in hdrTex) hdrTex.colorSpace = THREE.LinearSRGBColorSpace;
+      hdrTex.needsUpdate = true;
+
+      var envRT = sharedPmrem.fromEquirectangular(hdrTex);
+      hdrTex.dispose();
+      seasonEnvCache[stageIdx] = envRT.texture;
+      return envRT.texture;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  var SEASON_ENV_INTENSITY = [0.74, 0.80, 0.84, 0.86, 0.68];
+  function applySeasonEnvMap(stageIdx, preset) {
+    if (stageIdx === currentEnvStage && scene.environment) return;
+    var tex = buildSeasonHDRIEnv(stageIdx, preset);
+    if (tex) {
+      scene.environment = tex;
+      if ('environmentIntensity' in scene) {
+        scene.environmentIntensity = SEASON_ENV_INTENSITY[stageIdx] || 0.76;
+      }
+      currentEnvStage = stageIdx;
+    }
+  }
+  // Initialize Stage 0 HDRI immediately so materials compile with IBL active
+  applySeasonEnvMap(0, {
+    skyTop: 0x3b96d4, skyMid: 0xa4ddf0, skyLow: 0xd6efe8,
+    sun: 0xffe4b8, hemiGround: 0x6fae56, sunOff: [28, 44, 19]
+  });
 
   var hemi = new THREE.HemisphereLight(0xfff6e2, 0x5f9e58, 1.15);
   scene.add(hemi);
@@ -1163,12 +1279,14 @@
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.08;
   scene.add(sun); scene.add(sun.target);
+  var isSoftwareGPU = false;
   (function adaptQuality() {
     try {
       var gl = renderer.getContext();
       var dbg = gl.getExtension('WEBGL_debug_renderer_info');
       var gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
       if (/swiftshader|llvmpipe|software/i.test(gpu)) {
+        isSoftwareGPU = true;
         renderer.setPixelRatio(0.9);
         sun.shadow.mapSize.set(1024, 1024);
       }
@@ -1325,6 +1443,141 @@
   }
   var waterRippleTex = makeWaterRippleTex();
 
+  // ---------- procedural PBR normal maps (Sobel) & roughness maps ----------
+  function makeNormalFromTexture(srcTex, strength) {
+    var img = srcTex.image;
+    var w = img.width, h = img.height;
+    var sc = document.createElement('canvas'); sc.width = w; sc.height = h;
+    var sg = sc.getContext('2d');
+    sg.drawImage(img, 0, 0);
+    var src = sg.getImageData(0, 0, w, h).data;
+    var lum = new Float32Array(w * h);
+    for (var i = 0, p = 0; i < lum.length; i++, p += 4) {
+      lum[i] = (src[p] * 0.299 + src[p + 1] * 0.587 + src[p + 2] * 0.114) / 255.0;
+    }
+    var outC = document.createElement('canvas'); outC.width = w; outC.height = h;
+    var og = outC.getContext('2d');
+    var outImg = og.createImageData(w, h);
+    var od = outImg.data;
+    var s = strength || 2.2;
+    for (var y = 0; y < h; y++) {
+      var ym = (y - 1 + h) % h, yp = (y + 1) % h;
+      for (var x = 0; x < w; x++) {
+        var xm = (x - 1 + w) % w, xp = (x + 1) % w;
+        var tl = lum[ym * w + xm], tc = lum[ym * w + x], tr = lum[ym * w + xp];
+        var ml = lum[y * w + xm],                        mr = lum[y * w + xp];
+        var bl = lum[yp * w + xm], bc = lum[yp * w + x], br = lum[yp * w + xp];
+        var dx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
+        var dy = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
+        var nx = -dx * s, ny = dy * s, nz = 1.0;
+        var invL = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+        var o = (y * w + x) * 4;
+        od[o]     = Math.max(0, Math.min(255, Math.round((nx * invL * 0.5 + 0.5) * 255)));
+        od[o + 1] = Math.max(0, Math.min(255, Math.round((ny * invL * 0.5 + 0.5) * 255)));
+        od[o + 2] = Math.max(0, Math.min(255, Math.round((nz * invL * 0.5 + 0.5) * 255)));
+        od[o + 3] = 255;
+      }
+    }
+    og.putImageData(outImg, 0, 0);
+    var tex = new THREE.CanvasTexture(outC);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.copy(srcTex.repeat);
+    tex.anisotropy = 8;
+    if ('colorSpace' in tex) tex.colorSpace = THREE.NoColorSpace;
+    return tex;
+  }
+
+  function makeRoughnessFromTexture(srcTex, minR, maxR, invert) {
+    var img = srcTex.image;
+    var w = img.width, h = img.height;
+    var sc = document.createElement('canvas'); sc.width = w; sc.height = h;
+    var sg = sc.getContext('2d');
+    sg.drawImage(img, 0, 0);
+    var src = sg.getImageData(0, 0, w, h).data;
+    var lo = 1.0, hi = 0.0;
+    var lum = new Float32Array(w * h);
+    for (var i = 0, p = 0; i < lum.length; i++, p += 4) {
+      var v = (src[p] * 0.299 + src[p + 1] * 0.587 + src[p + 2] * 0.114) / 255.0;
+      lum[i] = v;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    var span = Math.max(0.05, hi - lo);
+    var outC = document.createElement('canvas'); outC.width = w; outC.height = h;
+    var og = outC.getContext('2d');
+    var outImg = og.createImageData(w, h);
+    var od = outImg.data;
+    for (var j = 0, q = 0; j < lum.length; j++, q += 4) {
+      var t = (lum[j] - lo) / span;
+      if (invert) t = 1.0 - t;
+      var rVal = Math.max(0, Math.min(255, Math.round((minR + (maxR - minR) * t) * 255)));
+      od[q] = rVal; od[q + 1] = rVal; od[q + 2] = rVal; od[q + 3] = 255;
+    }
+    og.putImageData(outImg, 0, 0);
+    var tex = new THREE.CanvasTexture(outC);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.copy(srcTex.repeat);
+    tex.anisotropy = 8;
+    if ('colorSpace' in tex) tex.colorSpace = THREE.NoColorSpace;
+    return tex;
+  }
+
+  function makeBrushedMetalHeightTex() {
+    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var g = c.getContext('2d');
+    var ls = 551199337;
+    function lr() { ls = (ls * 1103515245 + 12345) & 0x7fffffff; return ls / 0x7fffffff; }
+    g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
+    // Subtle hammered patina variations
+    for (var p = 0; p < 55; p++) {
+      var shade = Math.round(105 + lr() * 50);
+      g.fillStyle = 'rgba(' + shade + ',' + shade + ',' + shade + ',0.22)';
+      g.beginPath(); g.ellipse(lr() * 256, lr() * 256, 12 + lr() * 28, 10 + lr() * 24, lr() * 3, 0, 7); g.fill();
+    }
+    // Fine anisotropic brushed metal scratches
+    for (var i = 0; i < 420; i++) {
+      var y = lr() * 256;
+      var bright = lr() > 0.5 ? 215 : 55;
+      g.strokeStyle = 'rgba(' + bright + ',' + bright + ',' + bright + ',' + (0.08 + lr() * 0.14).toFixed(3) + ')';
+      g.lineWidth = 0.8 + lr() * 1.1;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + (lr() - 0.5) * 3.0); g.stroke();
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    return tex;
+  }
+  var metalHeightTex = makeBrushedMetalHeightTex();
+
+  var normalTex = {
+    paper:   makeNormalFromTexture(paperTex, 2.2),
+    wood:    makeNormalFromTexture(patternTex.wood, 3.0),
+    stone:   makeNormalFromTexture(patternTex.stone, 3.4),
+    shingle: makeNormalFromTexture(patternTex.shingle, 3.4),
+    ground:  makeNormalFromTexture(patternTex.ground, 2.6),
+    road:    makeNormalFromTexture(patternTex.road, 3.0),
+    sand:    makeNormalFromTexture(patternTex.sand, 2.8),
+    water:   makeNormalFromTexture(waterRippleTex, 2.6),
+    metal:   makeNormalFromTexture(metalHeightTex, 1.8)
+  };
+  var roughTex = {
+    // Invert=true: dark grooves/mortar/fibers become rougher (1.0), raised faces catch subtle sheen
+    paper:   makeRoughnessFromTexture(paperTex, 0.78, 1.0, true),
+    wood:    makeRoughnessFromTexture(patternTex.wood, 0.64, 1.0, true),
+    stone:   makeRoughnessFromTexture(patternTex.stone, 0.68, 1.0, true),
+    shingle: makeRoughnessFromTexture(patternTex.shingle, 0.58, 1.0, true),
+    ground:  makeRoughnessFromTexture(patternTex.ground, 0.76, 1.0, true),
+    road:    makeRoughnessFromTexture(patternTex.road, 0.68, 1.0, true),
+    sand:    makeRoughnessFromTexture(patternTex.sand, 0.72, 1.0, true),
+    water:   makeRoughnessFromTexture(waterRippleTex, 0.55, 1.0, true),
+    metal:   makeRoughnessFromTexture(metalHeightTex, 0.56, 1.0, true)
+  };
+
+  var NORMAL_SCALES = {
+    paper: 0.36, wood: 0.66, stone: 0.80, shingle: 0.76,
+    ground: 0.52, road: 0.60, sand: 0.56, metal: 0.28
+  };
+
   var matCache = {};
   function mat(color, opts) {
     opts = opts || {};
@@ -1332,36 +1585,42 @@
     var metal = opts.metal != null ? opts.metal : 0.04;
     var key = color + '|' + (opts.flat ? 1 : 0) + '|' + rough.toFixed(2) + '|' + metal.toFixed(2) + '|' + (opts.emissive || '') + '|' + (opts.opacity == null ? 1 : opts.opacity) + '|' + (opts.tex || '');
     if (matCache[key]) return matCache[key];
+    var texKey = opts.tex || (metal >= 0.45 ? 'metal' : 'paper');
     var mapTex = opts.tex ? patternTex[opts.tex] : paperTex;
+    var ns = NORMAL_SCALES[texKey] || 0.36;
     var m = new THREE.MeshStandardMaterial({
       color: color,
       map: mapTex,
-      bumpMap: mapTex,
-      bumpScale: opts.tex === 'stone' || opts.tex === 'shingle' ? 0.08 : opts.tex === 'wood' || opts.tex === 'road' ? 0.06 : 0.025,
+      normalMap: normalTex[texKey] || normalTex.paper,
+      normalScale: new THREE.Vector2(ns, ns),
+      roughnessMap: roughTex[texKey] || roughTex.paper,
       roughness: rough,
       metalness: metal,
       flatShading: !!opts.flat,
       transparent: opts.opacity != null && opts.opacity < 1,
       opacity: opts.opacity == null ? 1 : opts.opacity
     });
+    if (metal >= 0.45) m.envMapIntensity = 1.4;
     if (opts.emissive) { m.emissive = new THREE.Color(opts.emissive); m.emissiveIntensity = opts.emissiveIntensity || 1; }
     matCache[key] = m;
     return m;
   }
-  var windowMat = new THREE.MeshStandardMaterial({ color: 0xffe096, emissive: 0xffb84d, emissiveIntensity: 1.35, roughness: 0.2, metalness: 0.05 });
-  var lampMat = new THREE.MeshStandardMaterial({ color: 0xfff0b8, emissive: 0xffc95e, emissiveIntensity: 2.0, roughness: 0.15, metalness: 0.0 });
+  var windowMat = new THREE.MeshStandardMaterial({ color: 0xffe096, emissive: 0xffb84d, emissiveIntensity: 1.45, roughness: 0.18, metalness: 0.05 });
+  var lampMat = new THREE.MeshStandardMaterial({ color: 0xfff0b8, emissive: 0xffc95e, emissiveIntensity: 2.1, roughness: 0.14, metalness: 0.0 });
   var waterMat = new THREE.MeshStandardMaterial({
-    color: 0x169db4, map: paperTex, bumpMap: waterRippleTex, bumpScale: 0.16,
-    roughness: 0.14, metalness: 0.24, envMapIntensity: 1.55,
-    emissive: 0x0b4c5a, emissiveIntensity: 0.24
+    color: 0x169db4, map: paperTex,
+    normalMap: normalTex.water, normalScale: new THREE.Vector2(0.82, 0.82),
+    roughnessMap: roughTex.water, roughness: 0.15, metalness: 0.28, envMapIntensity: 1.75,
+    emissive: 0x0b4c5a, emissiveIntensity: 0.22
   });
   var iceMat = new THREE.MeshStandardMaterial({
-    color: 0xb0dbf0, map: paperTex, bumpMap: paperTex, bumpScale: 0.04,
-    roughness: 0.15, metalness: 0.14, envMapIntensity: 1.4,
+    color: 0xb0dbf0, map: paperTex,
+    normalMap: normalTex.paper, normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: roughTex.water, roughness: 0.18, metalness: 0.16, envMapIntensity: 1.6,
     emissive: 0x5c89a6, emissiveIntensity: 0.16
   });
 
-  // Wire Blender GLB material enhancements (procedural PBR micro-bump + specular polish)
+  // Wire Blender GLB material enhancements (procedural PBR normal + roughness maps + HDRI sheen)
   var glbWindowMats = [], glbLanternMats = [];
   if (window.CastleWarriorModels) {
     window.CastleWarriorModels.setMaterialHook(function (m, md) {
@@ -1369,29 +1628,43 @@
       if (n === 'mat_window') { glbWindowMats.push(m); return; }
       if (n === 'mat_lantern') { glbLanternMats.push(m); return; }
       if (n === 'mat_mtn_vertex') {
-        m.bumpMap = patternTex.stone;
-        m.bumpScale = 0.14;
+        m.normalMap = normalTex.stone;
+        m.normalScale = new THREE.Vector2(0.78, 0.78);
+        m.roughnessMap = roughTex.stone;
         m.roughness = 0.92;
         m.metalness = 0.02;
         m.flatShading = true;
         return;
       }
-      if (/stone|plinth|cream/.test(n)) {
-        m.bumpMap = /cream/.test(n) ? paperTex : patternTex.stone;
-        m.bumpScale = /cream/.test(n) ? 0.03 : 0.09;
+      if (/stone|plinth/.test(n)) {
+        m.normalMap = normalTex.stone;
+        m.normalScale = new THREE.Vector2(0.80, 0.80);
+        m.roughnessMap = roughTex.stone;
+      } else if (/cream|canvas|sandbag/.test(n)) {
+        m.normalMap = normalTex.paper;
+        m.normalScale = new THREE.Vector2(0.36, 0.36);
+        m.roughnessMap = roughTex.paper;
       } else if (/timber|plank|main|bark/.test(n)) {
-        m.bumpMap = patternTex.wood;
-        m.bumpScale = 0.07;
+        m.normalMap = normalTex.wood;
+        m.normalScale = new THREE.Vector2(0.68, 0.68);
+        m.roughnessMap = roughTex.wood;
       } else if (/terra|roof|spire/.test(n)) {
-        m.bumpMap = patternTex.shingle;
-        m.bumpScale = 0.08;
-      } else if (/gold|brass|copper|steel|iron|bronze/.test(n)) {
-        m.envMapIntensity = 1.35;
-        m.bumpMap = paperTex;
-        m.bumpScale = 0.015;
+        m.normalMap = normalTex.shingle;
+        m.normalScale = new THREE.Vector2(0.76, 0.76);
+        m.roughnessMap = roughTex.shingle;
+      } else if (/gold|brass|copper|steel|iron|bronze|rocket_|drone_|bomb_/.test(n)) {
+        m.envMapIntensity = 1.48;
+        m.normalMap = normalTex.metal;
+        m.normalScale = new THREE.Vector2(0.28, 0.28);
+        m.roughnessMap = roughTex.metal;
+      } else if (/crystal|seeker/.test(n)) {
+        m.envMapIntensity = 1.65;
+        m.normalMap = normalTex.paper;
+        m.normalScale = new THREE.Vector2(0.22, 0.22);
       } else {
-        m.bumpMap = paperTex;
-        m.bumpScale = 0.025;
+        m.normalMap = normalTex.paper;
+        m.normalScale = new THREE.Vector2(0.34, 0.34);
+        m.roughnessMap = roughTex.paper;
       }
     });
   }
@@ -1499,6 +1772,41 @@
     return s;
   }
 
+  // Soft ground-contact Ambient Occlusion decal texture & helper
+  var contactAOTex = (function makeContactAOTex() {
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0.00, 'rgba(18, 22, 28, 0.92)');
+    grad.addColorStop(0.42, 'rgba(20, 24, 30, 0.62)');
+    grad.addColorStop(0.76, 'rgba(22, 26, 32, 0.22)');
+    grad.addColorStop(1.00, 'rgba(22, 26, 32, 0.0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    var t = new THREE.CanvasTexture(c);
+    if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  var contactAOGeo = new THREE.PlaneGeometry(2, 2);
+  contactAOGeo.rotateX(-Math.PI / 2);
+  function makeContactAO(rx, rz, opacity, parent, yOff) {
+    var m = new THREE.Mesh(contactAOGeo, new THREE.MeshBasicMaterial({
+      map: contactAOTex,
+      transparent: true,
+      opacity: opacity == null ? 0.42 : opacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    }));
+    m.scale.set(rx, 1, rz);
+    m.position.y = yOff == null ? 0.06 : yOff;
+    m.renderOrder = -1;
+    m.userData.noMerge = true;
+    if (parent) parent.add(m);
+    return m;
+  }
+
 
   // ---------- sky & high-altitude clouds (mountains are grounded in world space!) ----------
   var clouds = [];
@@ -1513,19 +1821,36 @@
         mid: { value: new THREE.Color(0x9fd9ec) },
         low: { value: new THREE.Color(0xd8f0e8) },
         sunDir: { value: new THREE.Vector3(-0.5, 0.38, -0.78).normalize() },
-        sunCol: { value: new THREE.Color(0xfff1cc) }
+        sunCol: { value: new THREE.Color(0xfff1cc) },
+        uTime: { value: 0.0 }
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader:
-        'varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 low; uniform vec3 sunDir; uniform vec3 sunCol;' +
+        'varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 low; uniform vec3 sunDir; uniform vec3 sunCol; uniform float uTime;' +
+        'float _hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }' +
+        'float _vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);' +
+        '  float a = _hash21(i), b = _hash21(i + vec2(1.0, 0.0)), c = _hash21(i + vec2(0.0, 1.0)), d = _hash21(i + vec2(1.0, 1.0));' +
+        '  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }' +
+        'float _fbm(vec2 p){ float v = 0.0; float a = 0.5; mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);' +
+        '  for(int i=0;i<3;i++){ v += a * _vnoise(p); p = rot * p * 2.04 + vec2(1.7, 9.2); a *= 0.5; } return v; }' +
         'void main(){' +
         '  vec3 d = normalize(vP); float h = d.y;' +
-        '  vec3 c = h > 0.14 ? mix(mid, top, smoothstep(0.14, 0.68, h)) : mix(low, mid, smoothstep(-0.04, 0.14, h));' +
-        '  float sd = max(dot(d, normalize(sunDir)), 0.0);' +
-        '  c += sunCol * (pow(sd, 9.0) * 0.22 + pow(sd, 96.0) * 0.55);' +
-        '  float horizonMist = exp(-abs(h) * 14.0);' +
-        '  c = mix(c, low, horizonMist * 0.55);' +
-        '  gl_FragColor = vec4(c, 1.0);' +
+        '  vec3 c = h > 0.14 ? mix(mid, top, smoothstep(0.14, 0.72, h)) : mix(low, mid, smoothstep(-0.06, 0.14, h));' +
+        '  vec3 sDir = normalize(sunDir);' +
+        '  float sd = max(dot(d, sDir), 0.0);' +
+        '  float horizonBand = exp(-max(h, 0.0) * 9.5);' +
+        '  c += sunCol * (pow(sd, 6.0) * 0.24 + pow(sd, 36.0) * 0.36 + pow(sd, 240.0) * 1.15);' +
+        '  c = mix(c, mix(low, sunCol, 0.28 * pow(sd, 2.0)), horizonBand * 0.58);' +
+        '  if (h > 0.02) {' +
+        '    vec2 skyUv = d.xz / (h + 0.22) * 1.15 + vec2(uTime * 0.008, uTime * 0.003);' +
+        '    float n = _fbm(skyUv * vec2(1.6, 0.85));' +
+        '    float wisp = smoothstep(0.50, 0.82, n) * smoothstep(0.03, 0.22, h) * smoothstep(0.88, 0.28, h);' +
+        '    vec3 wispCol = mix(vec3(1.0), sunCol * 1.2, 0.35 + 0.45 * pow(sd, 3.0));' +
+        '    c = mix(c, wispCol, wisp * 0.32);\n' +
+        '  }\n' +
+        '  gl_FragColor = vec4(c, 1.0);\n' +
+        '  #include <tonemapping_fragment>\n' +
+        '  #include <colorspace_fragment>\n' +
         '}'
     });
     skyMatRef = skyMat;
@@ -1714,8 +2039,9 @@
           flatShading: true,
           roughness: 0.90,
           metalness: 0.02,
-          bumpMap: patternTex.stone,
-          bumpScale: 0.18
+          normalMap: normalTex.stone,
+          normalScale: new THREE.Vector2(0.82, 0.82),
+          roughnessMap: roughTex.stone
         });
       }
       return mtnMatCache[tintHex];
@@ -4058,9 +4384,11 @@
   var atmoTarget = atmoState(ATMOSPHERE[0]);
   var atmoInit = false;
   function setStageAtmosphere(stageIdx) {
-    var next = atmoState(ATMOSPHERE[stageIdx] || ATMOSPHERE[0]);
-    if (!atmoInit) { atmoCur = atmoState(ATMOSPHERE[stageIdx] || ATMOSPHERE[0]); atmoInit = true; }
+    var preset = ATMOSPHERE[stageIdx] || ATMOSPHERE[0];
+    var next = atmoState(preset);
+    if (!atmoInit) { atmoCur = atmoState(preset); atmoInit = true; }
     atmoTarget = next;
+    applySeasonEnvMap(stageIdx, preset);
   }
   function applyAtmosphere() {
     sun.color.copy(atmoCur.sun);
@@ -4080,6 +4408,7 @@
       skyMatRef.uniforms.low.value.copy(atmoCur.skyLow);
       if (skyMatRef.uniforms.sunDir) skyMatRef.uniforms.sunDir.value.copy(atmoCur.glow).normalize();
       if (skyMatRef.uniforms.sunCol) skyMatRef.uniforms.sunCol.value.copy(atmoCur.sun);
+      if (skyMatRef.uniforms.uTime && !reducedMotion) skyMatRef.uniforms.uTime.value = elapsed;
     }
     cloudMats.forEach(function (m) { m.color.copy(atmoCur.cloud); });
     if (backdropMats) {
@@ -4579,11 +4908,13 @@
         collars: [],
         hipDisc: legPart('hip_gear'),
         kneeBall: legPart('knee_joint'),
-        foot: legPart('foot_pad')
+        foot: legPart('foot_pad'),
+        footAO: makeContactAO(0.95, 1.15, 0.44, castle, 0.06)
       };
       castleLegs.push(leg);
     });
   })();
+  var castleContactAO = makeContactAO(3.65, 4.15, 0.36, castle, 0.05);
   scene.add(castle);
 
   // ----- gait: slow diagonal trot, feet planted flat in stance -----
@@ -4628,6 +4959,14 @@
     castleBody.scale.set(1 + squashK * 0.07 - tuck * 0.015,
       1 - squashK * 0.13 + tuck * 0.03,
       1 + squashK * 0.07 - tuck * 0.015);
+    var jumpHNow = jumpHeightNow();
+    if (castleContactAO) {
+      var aoAtten = Math.max(0.18, 1.0 - jumpHNow * 0.11);
+      var aoSpread = 1.0 + jumpHNow * 0.06;
+      castleContactAO.position.set(sway * 0.4, -jumpHNow + 0.05, 0);
+      castleContactAO.scale.set(3.65 * aoSpread, 1, 4.15 * aoSpread);
+      castleContactAO.material.opacity = 0.36 * aoAtten;
+    }
 
     var L1 = 2.05, L2 = 1.95;
     castleLegs.forEach(function (leg) {
@@ -4679,6 +5018,14 @@
       leg.foot.position.copy(footPos);
       leg.foot.rotation.x = pitch * amp + tuck * (leg.front ? -0.55 : 0.55);
       leg.foot.rotation.z = leg.sx * 0.03 * amp;
+      if (leg.footAO) {
+        var footClear = Math.max(0, footPos.y - 0.15) + jumpHNow;
+        var fAtten = Math.max(0, 1.0 - footClear * 0.45);
+        leg.footAO.position.set(footPos.x, -jumpHNow + 0.06, footPos.z);
+        leg.footAO.scale.set(0.95 + footClear * 0.12, 1, 1.15 + footClear * 0.12);
+        leg.footAO.material.opacity = 0.44 * fAtten;
+        leg.footAO.visible = fAtten > 0.03;
+      }
     });
 
     // secondary motion
@@ -5900,6 +6247,16 @@
         vel: new THREE.Vector3(), angVel: new THREE.Vector3()
       });
     });
+    if (def.kind !== 'drone') {
+      var aoRx = def.kind === 'boss' ? 11.2 : (def.kind === 'checkpost' || def.kind === 'shielded') ? 6.4 :
+        def.kind === 'watchtower' ? 3.5 : def.kind === 'mortar' ? 3.4 :
+        def.kind === 'generator' ? 2.5 : 1.7;
+      var aoRz = def.kind === 'boss' ? 9.6 : (def.kind === 'checkpost' || def.kind === 'shielded') ? 4.8 : aoRx;
+      var aoOp = def.kind === 'boss' ? 0.44 : def.kind === 'sapper' ? 0.36 : 0.40;
+      e.contactAO = makeContactAO(aoRx, aoRz, aoOp, e.group, 0.07);
+    } else {
+      e.contactAO = null;
+    }
     var label = document.createElement('div');
     label.className = 'enemy-label' + (def.kind === 'boss' ? ' boss-label' : '');
     label.innerHTML = '<div>' + (def.kind === 'boss' ? '&#9733; BOSS · ' :
@@ -9239,6 +9596,7 @@
       renderer.shadowMap.needsUpdate = true;
     }
     if (!inXr) renderer.setSize(window.innerWidth, window.innerHeight);
+    if (typeof postPipeline !== 'undefined' && postPipeline && postPipeline.resize) postPipeline.resize();
     document.querySelectorAll('#settingQualityGroup .seg-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-q') === gameSettings.quality);
     });
@@ -10142,15 +10500,25 @@
     var nm = new THREE.Matrix3();
     order.forEach(function (key) {
       var grp = groups[key];
+      var hasCol = !!(grp.material && grp.material.vertexColors);
+      if (!hasCol) {
+        for (var ci = 0; ci < grp.items.length; ci++) {
+          if (grp.items[ci].mesh.geometry.attributes.color) { hasCol = true; break; }
+        }
+      }
       var posArr = new Float32Array(grp.totalVerts * 3);
       var normArr = new Float32Array(grp.totalVerts * 3);
       var uvArr = new Float32Array(grp.totalVerts * 2);
+      var colArr = hasCol ? new Float32Array(grp.totalVerts * 3) : null;
       var vOff = 0;
       grp.items.forEach(function (item) {
         var geo = item.mesh.geometry;
         var pos = geo.attributes.position.array;
         var norm = geo.attributes.normal ? geo.attributes.normal.array : null;
         var uv = geo.attributes.uv ? geo.attributes.uv.array : null;
+        var colAttr = geo.attributes.color || null;
+        var col = colAttr ? colAttr.array : null;
+        var colSize = colAttr ? colAttr.itemSize : 3;
         var idx = geo.index ? geo.index.array : null;
         var count = idx ? idx.length : geo.attributes.position.count;
         var e = item.rel.elements;
@@ -10175,6 +10543,15 @@
             uvArr[(vOff + i) * 2] = uv[vi * 2];
             uvArr[(vOff + i) * 2 + 1] = uv[vi * 2 + 1];
           }
+          if (colArr) {
+            if (col) {
+              colArr[o] = col[vi * colSize];
+              colArr[o + 1] = col[vi * colSize + 1];
+              colArr[o + 2] = col[vi * colSize + 2];
+            } else {
+              colArr[o] = 1; colArr[o + 1] = 1; colArr[o + 2] = 1;
+            }
+          }
         }
         vOff += count;
       });
@@ -10182,6 +10559,7 @@
       mergedGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
       mergedGeo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
       mergedGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+      if (colArr) mergedGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
       mergedGeo.computeBoundingSphere();
       var mesh = new THREE.Mesh(mergedGeo, grp.material);
       mesh.castShadow = grp.cast;
@@ -10299,10 +10677,230 @@
     if (typeof saveSettings === 'function') saveSettings();
   }
 
+  // ---------- lightweight HDR post-processing: seasonal color grade, soft bloom & vignette ----------
+  var GRADE_PRESETS = [
+    // 0: Spring Morning — cool mint-teal shadows, crisp sunlit cream highlights
+    { shadow: [0.90, 0.98, 1.08], high: [1.05, 1.02, 0.95], vibrance: 0.14, contrast: 1.045, bloom: 0.24, vignette: 0.16 },
+    // 1: Summer Noon — lush cool shadows, bright golden-white highlights
+    { shadow: [0.89, 1.00, 1.06], high: [1.07, 1.03, 0.94], vibrance: 0.17, contrast: 1.060, bloom: 0.26, vignette: 0.17 },
+    // 2: Autumn Evening — rich plum-amber shadows, warm copper-gold sunset highlights
+    { shadow: [0.96, 0.88, 1.04], high: [1.14, 1.01, 0.86], vibrance: 0.16, contrast: 1.080, bloom: 0.34, vignette: 0.22 },
+    // 3: Desert Glare — warm sienna shadows, bleached sunlit ochre highlights
+    { shadow: [1.04, 0.95, 0.88], high: [1.10, 1.04, 0.91], vibrance: 0.11, contrast: 1.065, bloom: 0.28, vignette: 0.19 },
+    // 4: Winter Overcast — crisp slate-blue shadows, cool silver frost highlights (warm lantern pop!)
+    { shadow: [0.87, 0.94, 1.12], high: [0.98, 1.02, 1.08], vibrance: 0.08, contrast: 1.050, bloom: 0.30, vignette: 0.18 }
+  ];
+
+  var postPipeline = (function buildPostPipeline() {
+    var ready = false;
+    var sceneRT = null, bloomA = null, bloomB = null;
+    var postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    var fsGeo = new THREE.BufferGeometry();
+    fsGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    fsGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+
+    var fsVert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+    var extractMat = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false, toneMapped: false,
+      uniforms: {
+        tScene: { value: null },
+        uExposure: { value: 1.12 },
+        uThreshold: { value: 1.06 },
+        uKnee: { value: 0.48 }
+      },
+      vertexShader: fsVert,
+      fragmentShader:
+        'varying vec2 vUv; uniform sampler2D tScene; uniform float uExposure; uniform float uThreshold; uniform float uKnee;' +
+        'void main(){' +
+        '  vec3 c = texture2D(tScene, vUv).rgb * uExposure;' +
+        '  float br = max(c.r, max(c.g, c.b));' +
+        '  float soft = clamp(br - (uThreshold - uKnee), 0.0, 2.0 * uKnee);' +
+        '  soft = (soft * soft) / (4.0 * uKnee + 1e-5);' +
+        '  float contrib = max(soft, br - uThreshold) / max(br, 1e-5);' +
+        '  gl_FragColor = vec4(min(c * contrib, vec3(2.8)), 1.0);' +
+        '}'
+    });
+
+    var blurMat = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false, toneMapped: false,
+      uniforms: {
+        tInput: { value: null },
+        uDir: { value: new THREE.Vector2(1 / 256, 0) }
+      },
+      vertexShader: fsVert,
+      fragmentShader:
+        'varying vec2 vUv; uniform sampler2D tInput; uniform vec2 uDir;' +
+        'void main(){' +
+        '  vec3 sum = texture2D(tInput, vUv).rgb * 0.227027;' +
+        '  sum += (texture2D(tInput, vUv + uDir * 1.384615).rgb + texture2D(tInput, vUv - uDir * 1.384615).rgb) * 0.316216;' +
+        '  sum += (texture2D(tInput, vUv + uDir * 3.230769).rgb + texture2D(tInput, vUv - uDir * 3.230769).rgb) * 0.070270;' +
+        '  gl_FragColor = vec4(sum, 1.0);' +
+        '}'
+    });
+
+    var gradeMat = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false, toneMapped: false,
+      uniforms: {
+        tScene: { value: null },
+        tBloom: { value: null },
+        uExposure: { value: 1.12 },
+        uBloomStrength: { value: 0.24 },
+        uShadowTint: { value: new THREE.Vector3(0.90, 0.98, 1.08) },
+        uHighlightTint: { value: new THREE.Vector3(1.05, 1.02, 0.95) },
+        uVibrance: { value: 0.14 },
+        uContrast: { value: 1.045 },
+        uVignette: { value: 0.16 },
+        uOverdrive: { value: 0.0 }
+      },
+      vertexShader: fsVert,
+      fragmentShader:
+        'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tBloom;' +
+        'uniform float uExposure; uniform float uBloomStrength; uniform vec3 uShadowTint; uniform vec3 uHighlightTint;' +
+        'uniform float uVibrance; uniform float uContrast; uniform float uVignette; uniform float uOverdrive;' +
+        'vec3 acesRRTAndODT(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }' +
+        'vec3 acesFilmic(vec3 col){' +
+        '  const mat3 ACESIn = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);' +
+        '  const mat3 ACESOut = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);' +
+        '  col = ACESIn * col * 0.6; col = acesRRTAndODT(col); return clamp(ACESOut * col, 0.0, 1.0);' +
+        '}' +
+        'vec3 linToSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }' +
+        'void main(){' +
+        '  vec3 hdr = texture2D(tScene, vUv).rgb * uExposure;' +
+        '  if (uBloomStrength > 0.001) hdr += texture2D(tBloom, vUv).rgb * uBloomStrength;' +
+        '  vec3 col = acesFilmic(hdr);' +
+        '  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));' +
+        '  float shW = pow(1.0 - clamp(luma, 0.0, 1.0), 2.1);' +
+        '  float hiW = pow(clamp(luma, 0.0, 1.0), 1.8);' +
+        '  col *= mix(vec3(1.0), uShadowTint, shW * 0.42);' +
+        '  col *= mix(vec3(1.0), mix(uHighlightTint, vec3(1.16, 1.04, 0.86), uOverdrive * 0.45), hiW * 0.36);' +
+        '  float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b));' +
+        '  float sat = mx - mn;' +
+        '  float vib = uVibrance + uOverdrive * 0.12;' +
+        '  col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.0 + vib * (1.0 - sat * 0.72));' +
+        '  vec3 srgb = linToSRGB(clamp(col, 0.0, 1.0));' +
+        '  srgb = clamp((srgb - 0.5) * (uContrast + uOverdrive * 0.04) + 0.5, 0.0, 1.0);' +
+        '  vec2 vp = vUv * 2.0 - 1.0;' +
+        '  float vig = 1.0 - smoothstep(0.62, 1.52, length(vp)) * (uVignette + uOverdrive * 0.07);' +
+        '  srgb *= vig;' +
+        '  float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;' +
+        '  gl_FragColor = vec4(clamp(srgb + dither, 0.0, 1.0), 1.0);' +
+        '}'
+    });
+
+    var extractScene = new THREE.Scene(); extractScene.add(new THREE.Mesh(fsGeo, extractMat));
+    var blurScene = new THREE.Scene(); blurScene.add(new THREE.Mesh(fsGeo, blurMat));
+    var gradeScene = new THREE.Scene(); gradeScene.add(new THREE.Mesh(fsGeo, gradeMat));
+
+    var curShadow = new THREE.Vector3(0.90, 0.98, 1.08);
+    var curHigh = new THREE.Vector3(1.05, 1.02, 0.95);
+    var curVib = 0.14, curCon = 1.045, curBloom = 0.24, curVig = 0.16, curOd = 0.0;
+    var tmpSh = new THREE.Vector3(), tmpHi = new THREE.Vector3();
+    var lastW = 0, lastH = 0, lastSamples = -1;
+
+    function createTargets() {
+      try {
+        if (!renderer.capabilities || !renderer.capabilities.isWebGL2) { ready = false; return; }
+        var dpr = renderer.getPixelRatio();
+        var w = Math.max(2, Math.floor(window.innerWidth * dpr));
+        var h = Math.max(2, Math.floor(window.innerHeight * dpr));
+        var samples = (gameSettings.quality === 'high' && !isSoftwareGPU) ? Math.min(4, renderer.capabilities.maxSamples || 4) : 0;
+        if (ready && w === lastW && h === lastH && samples === lastSamples) return;
+        if (sceneRT) sceneRT.dispose();
+        if (bloomA) bloomA.dispose();
+        if (bloomB) bloomB.dispose();
+        sceneRT = new THREE.WebGLRenderTarget(w, h, {
+          type: THREE.HalfFloatType,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          depthBuffer: true,
+          stencilBuffer: false,
+          samples: samples
+        });
+        var bw = Math.max(2, Math.floor(w / 4));
+        var bh = Math.max(2, Math.floor(h / 4));
+        var bOpts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+        bloomA = new THREE.WebGLRenderTarget(bw, bh, bOpts);
+        bloomB = new THREE.WebGLRenderTarget(bw, bh, bOpts);
+        lastW = w; lastH = h; lastSamples = samples;
+        ready = true;
+      } catch (err) {
+        ready = false;
+      }
+    }
+
+    return {
+      resize: createTargets,
+      render: function (dt, isOverdrive) {
+        var inXr = !!(renderer.xr && renderer.xr.isPresenting);
+        if (inXr || gameSettings.quality === 'low') {
+          renderer.render(scene, camera);
+          return;
+        }
+        if (!ready) createTargets();
+        if (!ready || !sceneRT) {
+          renderer.render(scene, camera);
+          return;
+        }
+        var gp = GRADE_PRESETS[currentStage] || GRADE_PRESETS[0];
+        var k = 1 - Math.exp(-Math.max(0.001, dt) * 2.2);
+        tmpSh.set(gp.shadow[0], gp.shadow[1], gp.shadow[2]);
+        tmpHi.set(gp.high[0], gp.high[1], gp.high[2]);
+        curShadow.lerp(tmpSh, k);
+        curHigh.lerp(tmpHi, k);
+        curVib += (gp.vibrance - curVib) * k;
+        curCon += (gp.contrast - curCon) * k;
+        curBloom += (gp.bloom - curBloom) * k;
+        curVig += (gp.vignette - curVig) * k;
+        curOd += ((isOverdrive ? 1.0 : 0.0) - curOd) * Math.min(1, dt * 5.0);
+
+        // 1) Render 3D scene into linear HDR target (Three.js skips tone mapping on offscreen RT)
+        renderer.setRenderTarget(sceneRT);
+        renderer.clear();
+        renderer.render(scene, camera);
+
+        // 2) Optional quarter-res soft-knee separable bloom on High quality
+        var useBloom = gameSettings.quality === 'high' && bloomA && bloomB;
+        if (useBloom) {
+          extractMat.uniforms.tScene.value = sceneRT.texture;
+          extractMat.uniforms.uExposure.value = atmoCur.exposure;
+          renderer.setRenderTarget(bloomA);
+          renderer.render(extractScene, postCam);
+
+          blurMat.uniforms.tInput.value = bloomA.texture;
+          blurMat.uniforms.uDir.value.set(1.0 / bloomA.width, 0.0);
+          renderer.setRenderTarget(bloomB);
+          renderer.render(blurScene, postCam);
+
+          blurMat.uniforms.tInput.value = bloomB.texture;
+          blurMat.uniforms.uDir.value.set(0.0, 1.0 / bloomA.height);
+          renderer.setRenderTarget(bloomA);
+          renderer.render(blurScene, postCam);
+        }
+
+        // 3) Final ACES Filmic + Seasonal Color Grade + Vignette composite to screen
+        gradeMat.uniforms.tScene.value = sceneRT.texture;
+        gradeMat.uniforms.tBloom.value = useBloom ? bloomA.texture : sceneRT.texture;
+        gradeMat.uniforms.uExposure.value = atmoCur.exposure;
+        gradeMat.uniforms.uBloomStrength.value = useBloom ? (curBloom + curOd * 0.12) : 0.0;
+        gradeMat.uniforms.uShadowTint.value.copy(curShadow);
+        gradeMat.uniforms.uHighlightTint.value.copy(curHigh);
+        gradeMat.uniforms.uVibrance.value = curVib;
+        gradeMat.uniforms.uContrast.value = curCon;
+        gradeMat.uniforms.uVignette.value = curVig;
+        gradeMat.uniforms.uOverdrive.value = curOd;
+
+        renderer.setRenderTarget(null);
+        renderer.render(gradeScene, postCam);
+      }
+    };
+  })();
+
   function onResize() {
     if (renderer.xr && renderer.xr.isPresenting) return;
     var w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h);
+    postPipeline.resize();
     camera.aspect = w / h;
     if (camera.aspect < 0.8) { camDistMult = 1.18; camFovBump = 6; }
     else if (camera.aspect < 1.25) { camDistMult = 1.08; camFovBump = 2; }
@@ -10530,6 +11128,7 @@
       for (var ei = 0; ei < enemies.length; ei++) {
         var ee = enemies[ei];
         if (ee.stage !== currentStage) continue;
+        if (ee.contactAO) ee.contactAO.visible = ee.alive && !ee.dormant;
         if (!ee.wave) {
           radarEnemiesNow.push({
             kind: ee.kind,
@@ -10645,13 +11244,16 @@
       for (var li = 0; li < glbLanternMats.length; li++) glbLanternMats[li].emissiveIntensity = lampMat.emissiveIntensity;
       waterMat.emissiveIntensity = 0.22 + Math.sin(elapsed * 1.6) * 0.07;
       if (waterRippleTex && !reducedMotion) {
-        waterRippleTex.offset.x = (elapsed * 0.045) % 1;
-        waterRippleTex.offset.y = (elapsed * 0.032) % 1;
+        var wx = (elapsed * 0.045) % 1;
+        var wy = (elapsed * 0.032) % 1;
+        waterRippleTex.offset.set(wx, wy);
+        if (normalTex && normalTex.water) normalTex.water.offset.set(wx, wy);
+        if (roughTex && roughTex.water) roughTex.water.offset.set(wx * 0.72, -wy * 0.85);
       }
 
       shadowFrame++;
       renderer.shadowMap.needsUpdate = (shadowFrame === 1 || shadowFrame % 2 === 0);
-      renderer.render(scene, camera);
+      postPipeline.render(rawDt, isOdNow);
       // a frame rendered fine, so any earlier transient error banner
       // (which otherwise stays on screen forever) can come down
       if (errorBox.style.display === 'block') errorBox.style.display = 'none';
