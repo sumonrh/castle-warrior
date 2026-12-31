@@ -2187,7 +2187,16 @@
     { t: 0.972, h: 3.4, w: 34 }
   ];
   function circDistT(a, b) { var d = Math.abs(a - b) % 1; return Math.min(d, 1 - d); }
+  function smoothBand(t, a, b, fade) {
+    if (t <= a || t >= b) return 0;
+    var inK = Math.min(1, (t - a) / fade);
+    var outK = Math.min(1, (b - t) / fade);
+    inK = inK * inK * (3 - 2 * inK);
+    outK = outK * outK * (3 - 2 * outK);
+    return inK * outK;
+  }
   function roadHillHeight(t) {
+    t = ((t % 1) + 1) % 1;
     // Keep river bridge zone flat so the wooden bridge arch spans cleanly over water
     var bDist = circDistT(t, BRIDGE_T) * curveLen;
     var riverMask = bDist < 22 ? 0 : (bDist < 42 ? (bDist - 22) / 20 : 1);
@@ -2198,7 +2207,26 @@
       var ds = circDistT(t, rh.t) * curveLen;
       if (ds < rh.w * 3.2) h += rh.h * Math.exp(-(ds * ds) / (2 * rh.w * rh.w));
     }
-    return h * riverMask;
+    // Sine-wave vertical road curves for fun rolling elevation changes per stage
+    // Spring (0.03..0.175): gentle roller-coaster meadow swells
+    var spM = smoothBand(t, 0.028, 0.178, 0.022);
+    if (spM > 0) h += spM * (2.2 + 2.4 * Math.sin((t - 0.028) * Math.PI * 2 * 20.0));
+    // Summer (0.21..0.378): breezy coastal bluff undulations overlooking the wide river
+    var suM = smoothBand(t, 0.212, 0.376, 0.020);
+    if (suM > 0) h += suM * (1.8 + 1.8 * Math.sin((t - 0.212) * Math.PI * 2 * 18.0));
+    // Autumn (0.41..0.58): rolling golden highland waves (masked around bridge)
+    var auM = smoothBand(t, 0.410, 0.578, 0.022);
+    if (auM > 0) h += auM * (2.4 + 2.8 * Math.sin((t - 0.410) * Math.PI * 2 * 22.0));
+    // Desert (0.608..0.778): undulating canyon-floor sine waves
+    var deM = smoothBand(t, 0.608, 0.778, 0.020);
+    if (deM > 0) h += deM * (2.6 + 3.0 * Math.sin((t - 0.608) * Math.PI * 2 * 24.0));
+    // Winter (0.802..0.980): elevated alpine mountain-ledge road (+9m shelf + sine passes)
+    // so the right side plunges dramatically down into a snowy chasm!
+    var wiShelf = smoothBand(t, 0.798, 0.984, 0.016);
+    if (wiShelf > 0) {
+      h += wiShelf * (8.8 + 2.6 * Math.sin((t - 0.802) * Math.PI * 2 * 19.0));
+    }
+    return Math.max(0, h) * riverMask;
   }
   function hillSideFalloff(side) {
     var a = Math.abs(side);
@@ -2207,7 +2235,27 @@
     return 0.5 * (1 + Math.cos(Math.PI * (a - 3.6) / 22.9));
   }
   function roadSlopeAt(t, side) {
-    return roadHillHeight(t) * hillSideFalloff(side);
+    t = ((t % 1) + 1) % 1;
+    var h = roadHillHeight(t);
+    // Summer right side slopes down quickly to the wide river shoreline
+    if (t >= 0.200 && t <= 0.382 && side > 3.6) {
+      var sr = Math.max(0, 1 - (side - 3.6) / 3.2);
+      return h * sr * sr;
+    }
+    // Winter right side plunges steeply off the alpine cliff edge
+    if (t >= 0.800 && t <= 0.978 && side > 3.6) {
+      var wr = Math.max(0, 1 - (side - 3.6) / 3.8);
+      return h * wr * wr;
+    }
+    return h * hillSideFalloff(side);
+  }
+  // Spatial guard: keeps props, trees, cottages & villages out of biome-specific rivers, canyon walls & cliff chasms
+  function biomeSideClear(t, side) {
+    t = ((t % 1) + 1) % 1;
+    if (t >= 0.200 && t <= 0.382 && side > 4.5) return false;                  // Summer wide river on right
+    if (t >= 0.602 && t <= 0.778 && Math.abs(side) > 9.4) return false;        // Desert narrow canyon walls
+    if (t >= 0.800 && t <= 0.978 && (side > 3.9 || side < -9.2)) return false; // Winter right cliff drop & left mountain wall
+    return true;
   }
   function bridgeBump(t) {
     var ds = circDistT(t, BRIDGE_T) * curveLen;
@@ -2292,6 +2340,7 @@
       var mt = zi * 0.2 + (mi2 + 0.5) / 27 * 0.2;
       if (circDistT(mt, BRIDGE_T) < 0.03) continue;
       var mside = (mi2 % 2 ? 1 : -1) * rr(11, 19);
+      if (!biomeSideClear(mt, mside)) continue;
       var mp = posAt(mt, mside, 0);
       if (Math.abs(mp.x) > 620 || Math.abs(mp.z) > 520) continue;
       var mr2 = rr(2.6, 4.6);
@@ -2415,11 +2464,13 @@
 
   // ---------- 3D contoured hillside embankment under sloping road zones ----------
   (function buildRoadHillsideEmbankment() {
-    var N = 520;
+    var N = 560;
     var cross = [-27.5, -21.0, -14.5, -8.5, -4.0, 0.0, 4.0, 8.5, 14.5, 21.0, 27.5];
     var cols = cross.length;
     var pos = [], colArr = [], idx = [];
     var cTmp = new THREE.Color();
+    var cRock = new THREE.Color(0x526474);
+    var cBank = new THREE.Color(0xcfb478);
     for (var i = 0; i <= N; i++) {
       var t = i / N;
       var f = frameAt(t);
@@ -2431,14 +2482,32 @@
       if (localT > 0.88) {
         cTmp.lerp(new THREE.Color(ZONES[nextZi].patch), (localT - 0.88) / 0.12);
       }
+      var isSummerRiv = (t >= 0.200 && t <= 0.382);
+      var isWinterPass = (t >= 0.800 && t <= 0.978);
       for (var c = 0; c < cols; c++) {
         var s = cross[c];
-        var fall = hillSideFalloff(s);
-        var y = hCenter > 0.04 ? (hCenter * fall - (fall < 0.05 ? 0.18 : 0.03)) : -0.18;
+        var y;
+        var colR = cTmp.r, colG = cTmp.g, colB = cTmp.b;
+        if (isSummerRiv && s > 4.0) {
+          // Sandy bank sloping quickly into the wide Summer river
+          var sr = Math.max(0, 1 - (s - 4.0) / 3.4);
+          y = s > 7.4 ? -0.45 : (hCenter * sr * sr - 0.04);
+          colR = cBank.r; colG = cBank.g; colB = cBank.b;
+        } else if (isWinterPass && s > 4.0) {
+          // Sheer alpine granite cliff face plunging steeply down to the icy valley floor
+          var wr = Math.max(0, 1 - (s - 4.0) / 5.2);
+          y = s > 9.5 ? -0.55 : (hCenter * wr * wr * wr - 0.06);
+          var rockMix = Math.min(1, (s - 4.0) / 4.5);
+          colR = cTmp.r * (1 - rockMix) + cRock.r * rockMix;
+          colG = cTmp.g * (1 - rockMix) + cRock.g * rockMix;
+          colB = cTmp.b * (1 - rockMix) + cRock.b * rockMix;
+        } else {
+          var fall = hillSideFalloff(s);
+          y = hCenter > 0.04 ? (hCenter * fall - (fall < 0.05 ? 0.18 : 0.03)) : -0.18;
+        }
         pos.push(f.p.x + f.right.x * s, y, f.p.z + f.right.z * s);
-        // Subtle sunlit crest highlight vs shaded lower slope
-        var shade = 0.94 + 0.10 * Math.min(1, y / 5.5);
-        colArr.push(Math.min(1, cTmp.r * shade), Math.min(1, cTmp.g * shade), Math.min(1, cTmp.b * shade));
+        var shade = 0.92 + 0.10 * Math.min(1, Math.max(-0.3, y / 6.5));
+        colArr.push(Math.min(1, colR * shade), Math.min(1, colG * shade), Math.min(1, colB * shade));
       }
       if (i < N) {
         for (var c2 = 0; c2 < cols - 1; c2++) {
@@ -2460,6 +2529,293 @@
     }), { freq: 0.036, colAmp: 0.10, roughAmp: 0.08, warmTint: [1.06, 1.03, 0.91], coolTint: [0.89, 0.97, 0.95] }));
     m.receiveShadow = true;
     world.add(m);
+  })();
+
+  // ---------- Stage 2 (Summer): Wide, Long Coastal River & Harbor Piers on the Right ----------
+  (function buildSummerCoastRiver() {
+    var t0 = 0.200, t1 = 0.382, N = 130;
+    var wPos = [], wUv = [], wIdx = [];
+    var fPos = [], fUv = [], fIdx = [];
+    var bPos = [], bCol = [], bIdx = [];
+    var farCol = new THREE.Color(0x2f7d46);
+    var sandCol = new THREE.Color(0xdcc288);
+    for (var i = 0; i <= N; i++) {
+      var frac = i / N;
+      var t = t0 + (t1 - t0) * frac;
+      var f = frameAt(t);
+      // Smoothly widen at start & taper at end into a harbor cove
+      var edgeK = Math.min(1, frac / 0.07) * Math.min(1, (1 - frac) / 0.07);
+      edgeK = edgeK * edgeK * (3 - 2 * edgeK);
+      var wave = Math.sin(frac * Math.PI * 10) * 1.6;
+      var sNear = 6.2 + (1 - edgeK) * 4.5 + wave * 0.45;
+      var sFar = 6.2 + 56.0 * edgeK + wave;
+      var wy = 0.16;
+      wPos.push(f.p.x + f.right.x * sNear, wy, f.p.z + f.right.z * sNear);
+      wPos.push(f.p.x + f.right.x * sFar, wy, f.p.z + f.right.z * sFar);
+      wUv.push(0, frac * 34); wUv.push(8, frac * 34);
+      // White shoreline foam strip along the near bank
+      fPos.push(f.p.x + f.right.x * (sNear - 0.3), wy + 0.03, f.p.z + f.right.z * (sNear - 0.3));
+      fPos.push(f.p.x + f.right.x * (sNear + 1.5), wy + 0.03, f.p.z + f.right.z * (sNear + 1.5));
+      fUv.push(0, frac * 40); fUv.push(1, frac * 40);
+      // Far shoreline grassy bluff rising across the river
+      bPos.push(f.p.x + f.right.x * (sFar - 1.0), 0.02, f.p.z + f.right.z * (sFar - 1.0));
+      bPos.push(f.p.x + f.right.x * (sFar + 5.5), 2.4 * edgeK, f.p.z + f.right.z * (sFar + 5.5));
+      bPos.push(f.p.x + f.right.x * (sFar + 20.0), 6.5 * edgeK + Math.sin(frac * 27) * 1.8 * edgeK, f.p.z + f.right.z * (sFar + 20.0));
+      bCol.push(sandCol.r, sandCol.g, sandCol.b, farCol.r, farCol.g, farCol.b, farCol.r * 0.85, farCol.g * 0.92, farCol.b * 0.85);
+      if (i < N) {
+        var a = i * 2;
+        wIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        fIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        var ba = i * 3;
+        bIdx.push(ba, ba + 3, ba + 1, ba + 1, ba + 3, ba + 4, ba + 1, ba + 4, ba + 2, ba + 2, ba + 4, ba + 5);
+      }
+    }
+    var wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
+    wg.setAttribute('uv', new THREE.Float32BufferAttribute(wUv, 2));
+    wg.setIndex(wIdx); wg.computeVertexNormals();
+    var wMesh = new THREE.Mesh(wg, waterMat);
+    wMesh.receiveShadow = true;
+    wMesh.userData.noMerge = true;
+    world.add(wMesh);
+
+    var fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.Float32BufferAttribute(fPos, 3));
+    fg.setAttribute('uv', new THREE.Float32BufferAttribute(fUv, 2));
+    fg.setIndex(fIdx); fg.computeVertexNormals();
+    var fMesh = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({
+      color: 0xe6f8fc, map: paperTex, roughness: 0.4, metalness: 0.05, transparent: true, opacity: 0.68
+    }));
+    fMesh.receiveShadow = true;
+    world.add(fMesh);
+
+    var bg = new THREE.BufferGeometry();
+    bg.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
+    bg.setAttribute('color', new THREE.Float32BufferAttribute(bCol, 3));
+    bg.setIndex(bIdx); bg.computeVertexNormals();
+    var bMesh = new THREE.Mesh(bg, applyWorldNoise(new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true, roughness: 0.92, metalness: 0.0, flatShading: true
+    }), { freq: 0.035, colAmp: 0.10, roughAmp: 0.08 }));
+    bMesh.receiveShadow = true;
+    world.add(bMesh);
+  })();
+
+  // ---------- Stage 4 (Desert): Narrow Sandstone Canyon Pass & Overhead Rock Arches ----------
+  (function buildDesertCanyonPass() {
+    var t0 = 0.602, t1 = 0.778, N = 135;
+    var wallMat = applyWorldNoise(new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true, roughness: 0.92, metalness: 0.02,
+      normalMap: normalTex.stone, normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: roughTex.stone, flatShading: true
+    }), { freq: 0.032, colAmp: 0.12, roughAmp: 0.09, warmTint: [1.08, 0.98, 0.88], coolTint: [0.92, 0.84, 0.82] });
+
+    // Layered sandstone strata colors (ochre base -> terracotta mid -> burnt sienna -> sunlit rim)
+    var strata = [
+      new THREE.Color(0xc88a4b),
+      new THREE.Color(0xb65c34),
+      new THREE.Color(0x9a4224),
+      new THREE.Color(0xd27a44),
+      new THREE.Color(0xe6b46e)
+    ];
+
+    function buildWallSide(dir) {
+      // Cross-section from canyon floor edge out & up into steep stepped mesa cliffs
+      var profS = [9.8, 11.4, 14.2, 18.0, 26.5, 40.0];
+      var profH = [-0.8, 9.5, 17.5, 25.5, 27.0, 2.0];
+      var cols = profS.length;
+      var pos = [], col = [], idx = [];
+      for (var i = 0; i <= N; i++) {
+        var frac = i / N;
+        var t = t0 + (t1 - t0) * frac;
+        var f = frameAt(t);
+        var roadY = roadHillHeight(t);
+        var mask = smoothBand(t, t0, t1, 0.015);
+        var cragA = Math.sin(frac * 37.0 + dir * 2.1) * 3.2 + Math.cos(frac * 73.0 - dir) * 1.6;
+        var pinch = Math.sin(frac * 23.0 + dir * 1.4) * 1.1;
+        for (var c = 0; c < cols; c++) {
+          var s = dir * (profS[c] + (c > 0 && c < cols - 1 ? pinch : 0));
+          var h = c === 0 ? (roadY - 0.8) : (roadY + (profH[c] + (c >= 2 && c <= 4 ? cragA : cragA * 0.4)) * mask);
+          pos.push(f.p.x + f.right.x * s, h, f.p.z + f.right.z * s);
+          var sc = strata[Math.min(strata.length - 1, c)];
+          var bandShift = 0.92 + 0.14 * Math.sin(h * 0.42 + frac * 12.0);
+          col.push(Math.min(1, sc.r * bandShift), Math.min(1, sc.g * bandShift), Math.min(1, sc.b * bandShift));
+        }
+        if (i < N) {
+          for (var c2 = 0; c2 < cols - 1; c2++) {
+            var a = i * cols + c2, b = a + 1, d = a + cols, e = d + 1;
+            if (dir > 0) idx.push(a, d, b, b, d, e);
+            else idx.push(a, b, d, b, e, d);
+          }
+        }
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      var mesh = new THREE.Mesh(g, wallMat);
+      mesh.receiveShadow = true;
+      mesh.castShadow = true;
+      world.add(mesh);
+    }
+    buildWallSide(-1);
+    buildWallSide(1);
+
+    // 4 Dramatic Natural Sandstone Canyon Arches spanning overhead across the pass (framed cleanly ahead of spawn)
+    [0.648, 0.688, 0.728, 0.764].forEach(function (at, ai) {
+      var f = frameAt(at);
+      var ry = roadHillHeight(at);
+      var ag = new THREE.Group();
+      ag.position.set(f.p.x, ry, f.p.z);
+      ag.rotation.y = f.yaw;
+      var span = 12.6;
+      var archH = 19.0 + (ai % 2) * 2.0;
+      var segs = 11;
+      for (var si = 0; si < segs; si++) {
+        var u0 = si / (segs - 1);
+        var ang = Math.PI * u0;
+        var ax = -Math.cos(ang) * span;
+        var ay = Math.sin(ang) * archH;
+        var tilt = (u0 - 0.5) * Math.PI * 0.78;
+        var thick = 2.8 - Math.sin(ang) * 0.9;
+        var segCol = si % 2 === 0 ? 0xc26a3a : 0xb0542c;
+        box(3.3, thick, 3.8 + (si === 0 || si === segs - 1 ? 1.6 : 0), segCol, ax, ay, 0, ag, {
+          rz: -tilt, tex: 'stone', flat: true, cast: true, receive: true
+        });
+      }
+      world.add(ag);
+    });
+  })();
+
+  // ---------- Stage 5 (Winter): Alpine Mountain Cliffside Pass (Left Mountain Wall + Right Sheer Drop-off) ----------
+  (function buildWinterMountainPass() {
+    var t0 = 0.794, t1 = 0.980, N = 148;
+    var cliffMat = applyWorldNoise(new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true, roughness: 0.90, metalness: 0.03,
+      normalMap: normalTex.stone, normalScale: new THREE.Vector2(0.88, 0.88),
+      roughnessMap: roughTex.stone, flatShading: true
+    }), { freq: 0.028, colAmp: 0.11, roughAmp: 0.08, warmTint: [1.02, 1.04, 1.06], coolTint: [0.84, 0.90, 1.04] });
+
+    // LEFT side (-right): towering snow-capped alpine granite mountain wall (rooted deeply below y=0, no floating edge)
+    var profS = [-4.2, -7.2, -11.8, -19.5, -31.0, -48.0];
+    var profH = [-1.5, 9.5, 21.0, 32.5, 39.5, 6.0];
+    var cGranite = new THREE.Color(0x5d6f7e);
+    var cSlate = new THREE.Color(0x4a5a68);
+    var cSnow = new THREE.Color(0xeef6fc);
+    var cols = profS.length;
+    var pos = [], col = [], idx = [];
+    for (var i = 0; i <= N; i++) {
+      var frac = i / N;
+      var t = t0 + (t1 - t0) * frac;
+      var f = frameAt(t);
+      var roadY = roadHillHeight(t);
+      var mask = smoothBand(t, t0, t1, 0.014);
+      var crag = Math.sin(frac * 41.0) * 4.2 + Math.cos(frac * 89.0) * 2.1;
+      for (var c = 0; c < cols; c++) {
+        var s = profS[c] + (c >= 1 && c <= 3 ? Math.sin(frac * 29.0 + c) * 0.85 : 0);
+        var h = c === 0 ? -2.0 : (roadY + (profH[c] + (c >= 2 && c <= 4 ? crag : crag * 0.35)) * mask);
+        pos.push(f.p.x + f.right.x * s, h, f.p.z + f.right.z * s);
+        var snowMix = c === 0 ? 0.55 : c >= 3 ? 0.92 : (c === 2 ? 0.45 : 0.16);
+        var baseC = (c % 2 === 0 ? cGranite : cSlate);
+        col.push(
+          baseC.r * (1 - snowMix) + cSnow.r * snowMix,
+          baseC.g * (1 - snowMix) + cSnow.g * snowMix,
+          baseC.b * (1 - snowMix) + cSnow.b * snowMix
+        );
+      }
+      if (i < N) {
+        for (var c2 = 0; c2 < cols - 1; c2++) {
+          var a = i * cols + c2, b = a + 1, d = a + cols, e = d + 1;
+          idx.push(a, b, d, b, e, d);
+        }
+      }
+    }
+    var lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    lg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    lg.setIndex(idx); lg.computeVertexNormals();
+    var leftCliff = new THREE.Mesh(lg, cliffMat);
+    leftCliff.receiveShadow = true;
+    leftCliff.castShadow = true;
+    world.add(leftCliff);
+
+    // RIGHT side (+right): sheer craggy alpine granite cliff-face plunging from road edge (s=3.1) down to valley floor
+    var rPos = [], rCol = [], rIdx = [];
+    var rS = [3.05, 4.35, 6.2, 10.5];
+    var rCols = rS.length;
+    for (var ri = 0; ri <= N; ri++) {
+      var rFrac = ri / N;
+      var rt = t0 + (t1 - t0) * rFrac;
+      var rf = frameAt(rt);
+      var rY = roadHillHeight(rt);
+      var ledgeCrag = Math.sin(rFrac * 57.0) * 0.45;
+      for (var rc = 0; rc < rCols; rc++) {
+        var rs = rS[rc] + (rc === 1 || rc === 2 ? ledgeCrag : 0);
+        var rh = rc === 0 ? (rY + 0.04) : rc === 1 ? (rY * 0.62) : rc === 2 ? (rY * 0.22) : -1.2;
+        rPos.push(rf.p.x + rf.right.x * rs, rh, rf.p.z + rf.right.z * rs);
+        var sm = rc === 0 ? 0.85 : rc === 1 ? 0.22 : 0.12;
+        var bc = rc % 2 === 0 ? cGranite : cSlate;
+        rCol.push(bc.r * (1 - sm) + cSnow.r * sm, bc.g * (1 - sm) + cSnow.g * sm, bc.b * (1 - sm) + cSnow.b * sm);
+      }
+      if (ri < N) {
+        for (var rc2 = 0; rc2 < rCols - 1; rc2++) {
+          var ra = ri * rCols + rc2, rb = ra + 1, rd = ra + rCols, re = rd + 1;
+          rIdx.push(ra, rd, rb, rb, rd, re);
+        }
+      }
+    }
+    var rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+    rg.setAttribute('color', new THREE.Float32BufferAttribute(rCol, 3));
+    rg.setIndex(rIdx); rg.computeVertexNormals();
+    var rightCliff = new THREE.Mesh(rg, cliffMat);
+    rightCliff.receiveShadow = true;
+    world.add(rightCliff);
+
+    // RIGHT side (+right): misty icy chasm veil floating far below the sheer drop-off
+    var mPos = [], mIdx = [];
+    for (var mi = 0; mi <= 60; mi++) {
+      var mFrac = mi / 60;
+      var mt = t0 + (t1 - t0) * mFrac;
+      var mf = frameAt(mt);
+      mPos.push(mf.p.x + mf.right.x * 7.5, 2.2, mf.p.z + mf.right.z * 7.5);
+      mPos.push(mf.p.x + mf.right.x * 75.0, 2.8, mf.p.z + mf.right.z * 75.0);
+      if (mi < 60) {
+        var ma = mi * 2;
+        mIdx.push(ma, ma + 1, ma + 2, ma + 1, ma + 3, ma + 2);
+      }
+    }
+    var mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.Float32BufferAttribute(mPos, 3));
+    mg.setIndex(mIdx); mg.computeVertexNormals();
+    var mistMesh = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({
+      color: 0xdceef8, transparent: true, opacity: 0.58, depthWrite: false, side: THREE.DoubleSide
+    }));
+    world.add(mistMesh);
+
+    // Continuous sturdy timber alpine cliffside guardrail + snow-capped posts along the right drop-off
+    var postCount = 96;
+    var prevTop = null, prevMid = null;
+    for (var pi = 0; pi <= postCount; pi++) {
+      var pFrac = pi / postCount;
+      var pt = 0.802 + (0.974 - 0.802) * pFrac;
+      var pf = frameAt(pt);
+      var py = bridgeBump(pt);
+      var px = pf.p.x + pf.right.x * 3.45;
+      var pz = pf.p.z + pf.right.z * 3.45;
+      box(0.24, 1.25, 0.24, 0x5c3b22, px, py + 0.58, pz, world, { ry: pf.yaw, tex: 'wood', cast: false });
+      box(0.28, 0.12, 0.28, 0xf2f8fc, px, py + 1.24, pz, world, { ry: pf.yaw, cast: false });
+      var curTop = new THREE.Vector3(px, py + 1.02, pz);
+      var curMid = new THREE.Vector3(px, py + 0.56, pz);
+      if (prevTop) {
+        var len = prevTop.distanceTo(curTop);
+        var midT = prevTop.clone().add(curTop).multiplyScalar(0.5);
+        var midM = prevMid.clone().add(curMid).multiplyScalar(0.5);
+        var yaw = Math.atan2(curTop.x - prevTop.x, curTop.z - prevTop.z);
+        box(0.11, 0.13, len + 0.08, 0x7c502e, midT.x, midT.y, midT.z, world, { ry: yaw, tex: 'wood', cast: false });
+        box(0.10, 0.11, len + 0.08, 0x6b4426, midM.x, midM.y, midM.z, world, { ry: yaw, tex: 'wood', cast: false });
+      }
+      prevTop = curTop; prevMid = curMid;
+    }
   })();
 
   // ---------- road ribbon ----------
@@ -2704,13 +3060,13 @@
     { name: 'Spring', start: 0.025, finish: 0.196, gate: 0xe86a8a, accent: 0x3f9e4d,
       objective: 'Sappers rush your legs and the flood rises behind you. Shoot the boss shield generators first!' },
     { name: 'Summer', start: 0.205, finish: 0.396, gate: 0x2e7d46, accent: 0xf7d154,
-      objective: 'Mortars paint red circles — move! Repair drones heal enemies, wildfire chases you.' },
+      objective: 'Enemy gunships shell you from the wide river on the right! Watch out for mortars and wildfire.' },
     { name: 'Autumn', start: 0.405, finish: 0.596, gate: 0xe0641f, accent: 0xa83e1f,
       objective: 'Shielded checkposts shrug off fire until their side generator falls. Leaf storm behind!' },
     { name: 'Desert', start: 0.605, finish: 0.796, gate: 0xc9973f, accent: 0x2a9d8f,
-      objective: 'Sandstorm at your back, sappers, mortars and drones combined. Guided Rockets unlock here.' },
-    { name: 'Winter', start: 0.805, finish: 0.994, gate: 0xc93a32, accent: 0xd9a441,
-      objective: 'Blizzard behind you and every enemy type ahead. The Winter Boss enrages with sapper waves.' }
+      objective: 'Narrow canyon pass guarded by Sun-Flame Obelisks and sandstorms. Guided Rockets unlock here.' },
+    { name: 'Winter', start: 0.812, finish: 0.994, gate: 0xc93a32, accent: 0xd9a441,
+      objective: 'Alpine cliffside pass with sheer drop-off and Frost Spires! The Winter Boss enrages with sappers.' }
   ];
   // ---------- enemy placements (built later, reserved now) ----------
   // Difficulty climbs every stage: tougher hulls, harder and faster return
@@ -2725,13 +3081,13 @@
     { kind: 'checkpost', zone: 0, t: 0.15, side: 0, hp: 180, name: 'Spring Checkpost', armed: true, shotDmg: 5, shotEvery: [2.7, 3.4] },
     { kind: 'tower', zone: 0, t: 0.17, side: 7.6, hp: 150, name: 'Gate Watchtower', shotDmg: 6, shotEvery: [2.0, 2.5] },
     { kind: 'boss', zone: 0, t: 0.1885, side: 0, hp: 460, name: 'Spring Boss Fortress', shotDmg: 7, shotEvery: [2.0, 2.5], mortarDmg: 12, mortarEvery: [3.4, 4.1] },
-    // Summer — every checkpost armed, boss 640 HP
-    { kind: 'checkpost', zone: 1, t: 0.232, side: 0, hp: 230, name: 'Pinewood Checkpost', armed: true, shotDmg: 8, shotEvery: [2.1, 2.6] },
-    { kind: 'tower', zone: 1, t: 0.265, side: 7.6, hp: 190, name: 'Summer Watchtower', shotDmg: 8, shotEvery: [1.85, 2.35] },
-    { kind: 'tower', zone: 1, t: 0.29, side: -7.6, hp: 200, name: 'Fern Watchtower', shotDmg: 8, shotEvery: [1.85, 2.35] },
-    { kind: 'checkpost', zone: 1, t: 0.32, side: 0, hp: 250, name: 'Summer Checkpost', armed: true, shotDmg: 8, shotEvery: [2.1, 2.6] },
+    // Summer — wide river coastline with enemy gunships on the right, boss 640 HP
+    { kind: 'checkpost', zone: 1, t: 0.232, side: 0, hp: 230, name: 'Harbor Checkpost', armed: true, shotDmg: 8, shotEvery: [2.1, 2.6] },
+    { kind: 'tower', zone: 1, t: 0.265, side: -7.6, hp: 190, name: 'Coast Watchtower', shotDmg: 8, shotEvery: [1.85, 2.35] },
+    { kind: 'tower', zone: 1, t: 0.295, side: -7.6, hp: 200, name: 'Fern Watchtower', shotDmg: 8, shotEvery: [1.85, 2.35] },
+    { kind: 'checkpost', zone: 1, t: 0.32, side: 0, hp: 250, name: 'Pierhead Checkpost', armed: true, shotDmg: 8, shotEvery: [2.1, 2.6] },
     { kind: 'checkpost', zone: 1, t: 0.35, side: 0, hp: 270, name: 'Deepwood Checkpost', armed: true, shotDmg: 9, shotEvery: [2.0, 2.5] },
-    { kind: 'tower', zone: 1, t: 0.372, side: 7.6, hp: 210, name: 'Canopy Watchtower', shotDmg: 9, shotEvery: [1.85, 2.35] },
+    { kind: 'tower', zone: 1, t: 0.372, side: -7.6, hp: 210, name: 'Canopy Watchtower', shotDmg: 9, shotEvery: [1.85, 2.35] },
     { kind: 'boss', zone: 1, t: 0.3885, side: 0, hp: 640, name: 'Summer Boss Fortress', shotDmg: 9, shotEvery: [1.85, 2.3], mortarDmg: 15, mortarEvery: [3.2, 3.9] },
     // Autumn — boss-guard tower joins, boss 850 HP
     { kind: 'tower', zone: 2, t: 0.428, side: 7.6, hp: 230, name: 'Harvest Watchtower', shotDmg: 9, shotEvery: [1.8, 2.3] },
@@ -2742,23 +3098,23 @@
     { kind: 'tower', zone: 2, t: 0.565, side: 7.6, hp: 240, name: 'Bridge Watchtower', shotDmg: 10, shotEvery: [1.75, 2.25] },
     { kind: 'tower', zone: 2, t: 0.578, side: -7.6, hp: 240, name: 'Boss Guard Watchtower', shotDmg: 10, shotEvery: [1.7, 2.2] },
     { kind: 'boss', zone: 2, t: 0.5885, side: 0, hp: 850, name: 'Autumn Boss Fortress', shotDmg: 11, shotEvery: [1.75, 2.2], mortarDmg: 18, mortarEvery: [3.1, 3.8] },
-    // Desert — relentless fire, boss 1100 HP
-    { kind: 'checkpost', zone: 3, t: 0.632, side: 0, hp: 320, name: 'Dune Checkpost', armed: true, shotDmg: 11, shotEvery: [1.9, 2.4] },
-    { kind: 'tower', zone: 3, t: 0.655, side: -7.6, hp: 260, name: 'Desert Watchtower', shotDmg: 11, shotEvery: [1.7, 2.2] },
-    { kind: 'tower', zone: 3, t: 0.685, side: 7.6, hp: 270, name: 'Oasis Watchtower', shotDmg: 11, shotEvery: [1.7, 2.2] },
-    { kind: 'checkpost', zone: 3, t: 0.715, side: 0, hp: 350, name: 'Desert Checkpost', armed: true, shotDmg: 11, shotEvery: [1.9, 2.4] },
+    // Desert — narrow canyon pass, boss 1100 HP
+    { kind: 'checkpost', zone: 3, t: 0.632, side: 0, hp: 320, name: 'Canyon Checkpost', armed: true, shotDmg: 11, shotEvery: [1.9, 2.4] },
+    { kind: 'tower', zone: 3, t: 0.655, side: -7.6, hp: 260, name: 'Sandstone Watchtower', shotDmg: 11, shotEvery: [1.7, 2.2] },
+    { kind: 'tower', zone: 3, t: 0.685, side: 7.6, hp: 270, name: 'Canyon Watchtower', shotDmg: 11, shotEvery: [1.7, 2.2] },
+    { kind: 'checkpost', zone: 3, t: 0.715, side: 0, hp: 350, name: 'Gorge Checkpost', armed: true, shotDmg: 11, shotEvery: [1.9, 2.4] },
     { kind: 'tower', zone: 3, t: 0.742, side: -7.6, hp: 280, name: 'Mirage Watchtower', shotDmg: 12, shotEvery: [1.7, 2.2] },
     { kind: 'checkpost', zone: 3, t: 0.77, side: 0, hp: 330, name: 'Oasis Checkpost', armed: true, shotDmg: 12, shotEvery: [1.85, 2.35] },
     { kind: 'tower', zone: 3, t: 0.779, side: -7.6, hp: 280, name: 'Boss Guard Watchtower', shotDmg: 12, shotEvery: [1.65, 2.15] },
     { kind: 'boss', zone: 3, t: 0.7885, side: 0, hp: 1100, name: 'Desert Boss Fortress', shotDmg: 13, shotEvery: [1.65, 2.1], mortarDmg: 21, mortarEvery: [3.0, 3.7] },
-    // Winter — the hardest road, boss 1400 HP and enrages early
-    { kind: 'tower', zone: 4, t: 0.832, side: -7.6, hp: 300, name: 'Frost Watchtower', shotDmg: 13, shotEvery: [1.65, 2.15] },
-    { kind: 'checkpost', zone: 4, t: 0.865, side: 0, hp: 380, name: 'Winter Checkpost', armed: true, shotDmg: 13, shotEvery: [1.8, 2.3] },
-    { kind: 'checkpost', zone: 4, t: 0.888, side: 0, hp: 400, name: 'Snowfield Checkpost', armed: true, shotDmg: 13, shotEvery: [1.8, 2.3] },
-    { kind: 'tower', zone: 4, t: 0.905, side: 7.6, hp: 300, name: 'Winter Watchtower', shotDmg: 13, shotEvery: [1.6, 2.1] },
+    // Winter — alpine cliffside pass (mountain on left, sheer drop-off on right), boss 1400 HP
+    { kind: 'tower', zone: 4, t: 0.832, side: -7.2, hp: 300, name: 'Cliff Watchtower', shotDmg: 13, shotEvery: [1.65, 2.15] },
+    { kind: 'checkpost', zone: 4, t: 0.865, side: 0, hp: 380, name: 'Alpine Checkpost', armed: true, shotDmg: 13, shotEvery: [1.8, 2.3] },
+    { kind: 'checkpost', zone: 4, t: 0.888, side: 0, hp: 400, name: 'Ridge Checkpost', armed: true, shotDmg: 13, shotEvery: [1.8, 2.3] },
+    { kind: 'tower', zone: 4, t: 0.905, side: -7.2, hp: 300, name: 'Summit Watchtower', shotDmg: 13, shotEvery: [1.6, 2.1] },
     { kind: 'checkpost', zone: 4, t: 0.935, side: 0, hp: 430, name: 'Glacier Checkpost', armed: true, shotDmg: 14, shotEvery: [1.75, 2.25] },
-    { kind: 'tower', zone: 4, t: 0.962, side: -7.6, hp: 320, name: 'Aurora Watchtower', shotDmg: 14, shotEvery: [1.6, 2.1] },
-    { kind: 'tower', zone: 4, t: 0.973, side: -7.6, hp: 320, name: 'Boss Guard Watchtower', shotDmg: 14, shotEvery: [1.55, 2.05] },
+    { kind: 'tower', zone: 4, t: 0.962, side: -7.2, hp: 320, name: 'Aurora Watchtower', shotDmg: 14, shotEvery: [1.6, 2.1] },
+    { kind: 'tower', zone: 4, t: 0.973, side: -7.2, hp: 320, name: 'Boss Guard Watchtower', shotDmg: 14, shotEvery: [1.55, 2.05] },
     { kind: 'boss', zone: 4, t: 0.987, side: 0, hp: 1400, name: 'Winter Boss Fortress', shotDmg: 15, shotEvery: [1.55, 2.0], mortarDmg: 24, mortarEvery: [2.9, 3.6] },
     // ----- special enemies, appended so old save indices stay valid -----
     { kind: 'sapper', zone: 0, t: 0.068, side: 2.2, hp: 55, name: 'Blossom Sapper', dmg: 30 },
@@ -2766,7 +3122,7 @@
     { kind: 'mortar', zone: 0, t: 0.138, side: -8.6, hp: 150, name: 'Blossom Mortar', dmg: 20 },
     { kind: 'sapper', zone: 1, t: 0.245, side: 2.2, hp: 72, name: 'Pine Sapper', dmg: 37 },
     { kind: 'sapper', zone: 1, t: 0.362, side: -2.2, hp: 78, name: 'Canopy Sapper', dmg: 37 },
-    { kind: 'mortar', zone: 1, t: 0.278, side: 8.6, hp: 185, name: 'Summer Mortar', dmg: 25 },
+    { kind: 'mortar', zone: 1, t: 0.278, side: -8.6, hp: 185, name: 'Summer Mortar', dmg: 25 },
     { kind: 'drone', zone: 1, t: 0.335, side: -7, hp: 105, name: 'Repair Drone' },
     { kind: 'sapper', zone: 2, t: 0.44, side: 2.2, hp: 90, name: 'Harvest Sapper', dmg: 44 },
     { kind: 'sapper', zone: 2, t: 0.575, side: -2.2, hp: 96, name: 'Bridge Sapper', dmg: 44 },
@@ -2777,20 +3133,20 @@
     { kind: 'sapper', zone: 3, t: 0.62, side: 2.2, hp: 108, name: 'Dune Sapper', dmg: 51 },
     { kind: 'sapper', zone: 3, t: 0.685, side: -2.2, hp: 114, name: 'Oasis Sapper', dmg: 51 },
     { kind: 'sapper', zone: 3, t: 0.78, side: 2.2, hp: 120, name: 'Mirage Sapper', dmg: 51 },
-    { kind: 'mortar', zone: 3, t: 0.645, side: 8.6, hp: 255, name: 'Desert Mortar', dmg: 35 },
-    { kind: 'mortar', zone: 3, t: 0.755, side: -8.6, hp: 270, name: 'Oasis Mortar', dmg: 35 },
-    { kind: 'drone', zone: 3, t: 0.73, side: 7, hp: 145, name: 'Repair Drone' },
+    { kind: 'mortar', zone: 3, t: 0.645, side: 8.2, hp: 255, name: 'Desert Mortar', dmg: 35 },
+    { kind: 'mortar', zone: 3, t: 0.755, side: -8.2, hp: 270, name: 'Oasis Mortar', dmg: 35 },
+    { kind: 'drone', zone: 3, t: 0.73, side: 6.5, hp: 145, name: 'Repair Drone' },
     { kind: 'shielded', zone: 3, t: 0.702, side: 0, hp: 435, name: 'Shielded Checkpost', armed: true, shotDmg: 12, shotEvery: [1.9, 2.4] },
-    { kind: 'generator', zone: 3, t: 0.702, side: -8.8, hp: 225, name: 'Shield Generator', parentName: 'Shielded Checkpost' },
+    { kind: 'generator', zone: 3, t: 0.702, side: -8.2, hp: 225, name: 'Shield Generator', parentName: 'Shielded Checkpost' },
     { kind: 'sapper', zone: 4, t: 0.84, side: 2.2, hp: 126, name: 'Frost Sapper', dmg: 58 },
     { kind: 'sapper', zone: 4, t: 0.91, side: -2.2, hp: 132, name: 'Glacier Sapper', dmg: 58 },
     { kind: 'sapper', zone: 4, t: 0.975, side: 2.2, hp: 138, name: 'Aurora Sapper', dmg: 58 },
-    { kind: 'mortar', zone: 4, t: 0.848, side: -8.6, hp: 290, name: 'Winter Mortar', dmg: 40 },
-    { kind: 'mortar', zone: 4, t: 0.95, side: 8.6, hp: 305, name: 'Glacier Mortar', dmg: 40 },
-    { kind: 'drone', zone: 4, t: 0.895, side: -7, hp: 165, name: 'Repair Drone' },
-    { kind: 'drone', zone: 4, t: 0.958, side: 7, hp: 175, name: 'Repair Drone' },
+    { kind: 'mortar', zone: 4, t: 0.848, side: -7.8, hp: 290, name: 'Winter Mortar', dmg: 40 },
+    { kind: 'mortar', zone: 4, t: 0.95, side: -7.8, hp: 305, name: 'Glacier Mortar', dmg: 40 },
+    { kind: 'drone', zone: 4, t: 0.895, side: -6.5, hp: 165, name: 'Repair Drone' },
+    { kind: 'drone', zone: 4, t: 0.958, side: 6.5, hp: 175, name: 'Repair Drone' },
     { kind: 'shielded', zone: 4, t: 0.92, side: 0, hp: 480, name: 'Shielded Checkpost', armed: true, shotDmg: 14, shotEvery: [1.8, 2.3] },
-    { kind: 'generator', zone: 4, t: 0.92, side: 8.8, hp: 260, name: 'Shield Generator', parentName: 'Shielded Checkpost' },
+    { kind: 'generator', zone: 4, t: 0.92, side: -7.8, hp: 260, name: 'Shield Generator', parentName: 'Shielded Checkpost' },
     // boss shield generators (two per boss) + enrage sapper waves
     { kind: 'generator', zone: 0, t: 0.187, side: -9.4, hp: 130, name: 'Boss Shield Generator', parentName: 'Spring Boss Fortress' },
     { kind: 'generator', zone: 0, t: 0.187, side: 9.4, hp: 130, name: 'Boss Shield Generator', parentName: 'Spring Boss Fortress' },
@@ -2811,7 +3167,19 @@
     { kind: 'sapper', zone: 3, t: 0.776, side: -2.6, hp: 114, name: 'Boss Sapper', dmg: 53, parentName: 'Desert Boss Fortress', wave: true },
     { kind: 'sapper', zone: 3, t: 0.776, side: 2.6, hp: 114, name: 'Boss Sapper', dmg: 53, parentName: 'Desert Boss Fortress', wave: true },
     { kind: 'sapper', zone: 4, t: 0.9745, side: -2.6, hp: 132, name: 'Boss Sapper', dmg: 60, parentName: 'Winter Boss Fortress', wave: true },
-    { kind: 'sapper', zone: 4, t: 0.9745, side: 2.6, hp: 132, name: 'Boss Sapper', dmg: 60, parentName: 'Winter Boss Fortress', wave: true }
+    { kind: 'sapper', zone: 4, t: 0.9745, side: 2.6, hp: 132, name: 'Boss Sapper', dmg: 60, parentName: 'Winter Boss Fortress', wave: true },
+    // ----- biome-unique enemies (appended for save compatibility) -----
+    // Summer: Shoreline Warships anchored along the wide river firing broadsides at the hero!
+    { kind: 'gunship', zone: 1, t: 0.228, side: 13.8, hp: 220, name: 'Corsair Gunship', shotDmg: 8, shotEvery: [2.0, 2.6] },
+    { kind: 'gunship', zone: 1, t: 0.286, side: 15.0, hp: 240, name: 'River Frigate', shotDmg: 8, shotEvery: [1.9, 2.5] },
+    { kind: 'gunship', zone: 1, t: 0.334, side: 14.4, hp: 260, name: 'Ironclad Gunship', shotDmg: 9, shotEvery: [1.85, 2.4] },
+    { kind: 'gunship', zone: 1, t: 0.366, side: 14.8, hp: 270, name: 'Harbor Dreadnought', shotDmg: 9, shotEvery: [1.8, 2.35] },
+    // Desert: Canyon Sun-Flame Obelisks perched inside the narrow gorge
+    { kind: 'obelisk', zone: 3, t: 0.668, side: 8.2, hp: 290, name: 'Sun-Flame Obelisk', shotDmg: 12, shotEvery: [1.7, 2.2] },
+    { kind: 'obelisk', zone: 3, t: 0.735, side: -8.2, hp: 320, name: 'Canyon Sun Obelisk', shotDmg: 12, shotEvery: [1.65, 2.15] },
+    // Winter: Alpine Frost Spires anchored into the steep left mountain cliff
+    { kind: 'frostspire', zone: 4, t: 0.852, side: -7.4, hp: 340, name: 'Alpine Frost Spire', shotDmg: 14, shotEvery: [1.6, 2.1] },
+    { kind: 'frostspire', zone: 4, t: 0.942, side: -7.4, hp: 370, name: 'Glacier Frost Spire', shotDmg: 14, shotEvery: [1.55, 2.05] }
   ];
   ENEMY_DEFS.forEach(function (def) {
     var ep = posAt(def.t, def.side, 0);
@@ -2859,18 +3227,147 @@
     world.add(g);
   });
 
-  // ----- special set pieces -----
-  // Spring
-  cottage(0.035, -10, 0xfff4e0, 0xe86a2e, 1);
-  cottage(0.062, 11, 0xffe8ec, 0xe86a8a, 0.95);
+  // ----- special set pieces: bespoke architecture per biome -----
+  function blossomPagoda(t, side, s) {
+    s = s || 1;
+    var f = frameAt(t), p = posAt(t, side, 0);
+    var g = new THREE.Group(); g.position.copy(p);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
+    g.scale.setScalar(s);
+    // Stone plinth + 3 tiered crimson-and-cream curved-eave pagoda stories
+    box(4.6, 0.7, 4.6, 0x9aa4ac, 0, 0.35, 0, g, { tex: 'stone' });
+    box(3.6, 2.2, 3.6, 0xfff4e6, 0, 1.8, 0, g);
+    [[-1.65, -1.65], [1.65, -1.65], [-1.65, 1.65], [1.65, 1.65]].forEach(function (pt) {
+      cyl(0.14, 0.16, 2.3, 8, 0xc93a32, pt[0], 1.8, pt[1], g, { tex: 'wood' });
+    });
+    box(4.9, 0.24, 4.9, 0xb8323a, 0, 2.98, 0, g, { tex: 'shingle' });
+    cone(3.3, 1.15, 4, 0xd44652, 0, 3.55, 0, g, { ry: Math.PI / 4, tex: 'shingle' });
+    box(2.5, 1.7, 2.5, 0xfff0dc, 0, 4.45, 0, g);
+    box(3.7, 0.22, 3.7, 0xb8323a, 0, 5.38, 0, g, { tex: 'shingle' });
+    cone(2.55, 1.2, 4, 0xe86a8a, 0, 5.95, 0, g, { ry: Math.PI / 4, tex: 'shingle' });
+    cyl(0.06, 0.14, 1.6, 8, 0xe2af46, 0, 7.1, 0, g, { metal: 0.85, rough: 0.28 });
+    blob(0.22, 0xe2af46, 0, 7.9, 0, g, { smooth: true, metal: 0.85, rough: 0.28 });
+    windowPane(0.9, 0.9, 0, 1.9, 1.82, g);
+    windowPane(0.7, 0.7, 0, 4.45, 1.27, g);
+    glowSprite(0xffd280, 2.4, 0.42, 0, 2.5, 2.2, g);
+    world.add(g); register(p.x, p.z, 3.6 * s);
+  }
+  function toriiArch(t) {
+    var f = frameAt(t);
+    var g = new THREE.Group();
+    g.position.set(f.p.x, bridgeBump(t), f.p.z);
+    g.rotation.y = f.yaw;
+    [-4.3, 4.3].forEach(function (px) {
+      cyl(0.32, 0.38, 7.2, 10, 0xd43b33, px, 3.6, 0, g, { tex: 'wood' });
+      box(1.1, 0.6, 1.1, 0x3b3836, px, 0.3, 0, g, { tex: 'stone' });
+    });
+    box(10.6, 0.52, 0.72, 0xd43b33, 0, 7.15, 0, g, { tex: 'wood' });
+    box(11.4, 0.36, 0.96, 0x2f2c2a, 0, 7.58, 0, g, { tex: 'stone' });
+    box(9.2, 0.38, 0.46, 0xd43b33, 0, 5.85, 0, g, { tex: 'wood' });
+    box(0.85, 1.25, 0.26, 0x24201e, 0, 6.5, 0, g);
+    box(0.62, 0.92, 0.30, 0xe2af46, 0, 6.5, 0, g, { metal: 0.8, rough: 0.3, cast: false });
+    world.add(g);
+  }
+  function coastalLighthouse(t, side) {
+    var f = frameAt(t), p = posAt(t, side, 0);
+    var g = new THREE.Group(); g.position.copy(p);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
+    cyl(2.6, 3.1, 1.2, 12, 0x7b868e, 0, 0.6, 0, g, { tex: 'stone' });
+    // Red-and-white banded cylindrical lighthouse tower
+    var bands = [
+      [1.2, 3.0, 2.1, 2.35, 0xfaf4ea],
+      [3.0, 4.8, 1.88, 2.1, 0xd43b33],
+      [4.8, 6.6, 1.66, 1.88, 0xfaf4ea],
+      [6.6, 8.4, 1.46, 1.66, 0xd43b33],
+      [8.4, 10.0, 1.32, 1.46, 0xfaf4ea]
+    ];
+    bands.forEach(function (b) {
+      cyl(b[2], b[3], b[1] - b[0], 14, b[4], 0, (b[0] + b[1]) * 0.5, 0, g, { tex: 'stone' });
+    });
+    cyl(1.65, 1.55, 0.26, 16, 0x3b4852, 0, 10.1, 0, g, { metal: 0.6, rough: 0.4 });
+    cyl(1.05, 1.05, 1.5, 12, 0xfff0b8, 0, 10.95, 0, g, { material: lampMat, cast: false });
+    cone(1.45, 1.3, 12, 0x265468, 0, 12.25, 0, g, { metal: 0.4, rough: 0.45 });
+    glowSprite(0xfff0a8, 7.2, 0.72, 0, 11.0, 0, g);
+    world.add(g); register(p.x, p.z, 3.6);
+  }
+  function harborBoathouse(t, side) {
+    var f = frameAt(t), p = posAt(t, side, 0);
+    var g = new THREE.Group(); g.position.copy(p);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
+    box(4.8, 2.8, 3.8, 0xe8dfd0, 0, 1.4, 0, g, { tex: 'wood' });
+    box(5.1, 0.35, 4.1, 0x226878, 0, 2.85, 0, g, { tex: 'wood' });
+    var roof = prismRoof(5.4, 2.0, 4.2, 0x1e5c6b);
+    roof.position.set(0, 2.95, -2.1);
+    g.add(roof);
+    box(1.5, 1.9, 0.14, 0x5c3b22, 0, 0.95, 1.92, g, { tex: 'wood', cast: false });
+    windowPane(0.75, 0.75, -1.45, 1.55, 1.92, g);
+    windowPane(0.75, 0.75, 1.45, 1.55, 1.92, g);
+    world.add(g); register(p.x, p.z, 3.5);
+  }
+  function harborPier(t) {
+    var f = frameAt(t);
+    var g = new THREE.Group();
+    g.position.set(f.p.x, 0, f.p.z);
+    g.rotation.y = f.yaw;
+    // Wooden pier deck jutting out from right road bank (x = +4.4 to +12.4) over the Summer river
+    box(8.2, 0.28, 3.2, 0x8f6036, 8.4, 0.78, 0, g, { tex: 'wood' });
+    [5.2, 8.4, 11.8].forEach(function (px) {
+      [-1.35, 1.35].forEach(function (pz) {
+        cyl(0.18, 0.20, 1.8, 8, 0x5c3b22, px, 0.45, pz, g, { tex: 'wood' });
+      });
+    });
+    // Cargo crates + warm dock lantern at pier tip
+    box(0.85, 0.85, 0.85, 0xb68246, 10.6, 1.35, -0.75, g, { tex: 'wood' });
+    box(0.65, 0.65, 0.65, 0x9c6b34, 9.7, 1.25, -0.9, g, { tex: 'wood', ry: 0.4 });
+    cyl(0.08, 0.1, 2.4, 6, 0x4a3422, 12.1, 2.0, 1.3, g, { tex: 'wood', cast: false });
+    blob(0.24, 0xfff0b8, 12.1, 3.25, 1.3, g, { material: lampMat, cast: false });
+    glowSprite(0xffd280, 2.8, 0.55, 12.1, 3.25, 1.3, g);
+    world.add(g);
+  }
+  function harvestBarn(t, side) {
+    var f = frameAt(t), p = posAt(t, side, 0);
+    var g = new THREE.Group(); g.position.copy(p);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
+    box(5.6, 3.4, 4.2, 0xa83824, 0, 1.7, 0, g, { tex: 'wood' });
+    // White timber X-braced barn doors + loft
+    box(1.9, 2.2, 0.12, 0x7c2618, 0, 1.1, 2.12, g, { tex: 'wood', cast: false });
+    box(2.05, 0.16, 0.16, 0xf6eedc, 0, 2.2, 2.14, g, { cast: false });
+    box(0.16, 2.2, 0.16, 0xf6eedc, -0.95, 1.1, 2.14, g, { cast: false });
+    box(0.16, 2.2, 0.16, 0xf6eedc, 0.95, 1.1, 2.14, g, { cast: false });
+    var roof = prismRoof(6.2, 2.6, 4.6, 0x4c3a32);
+    roof.position.set(0, 3.35, -2.3);
+    g.add(roof);
+    windowPane(0.85, 0.85, 0, 4.25, 2.15, g);
+    world.add(g); register(p.x, p.z, 4.0);
+  }
+  function grainSilo(t, side) {
+    var p = posAt(t, side, 0);
+    var g = new THREE.Group(); g.position.copy(p);
+    cyl(1.85, 1.95, 6.8, 14, 0xd8c8a8, 0, 3.4, 0, g, { tex: 'stone' });
+    [1.6, 3.4, 5.2].forEach(function (hy) {
+      cyl(1.98, 1.98, 0.14, 14, 0x5c4a3c, 0, hy, 0, g, { metal: 0.6, rough: 0.45, cast: false });
+    });
+    cone(2.25, 2.1, 14, 0x8e5638, 0, 7.85, 0, g, { metal: 0.45, rough: 0.48 });
+    world.add(g); register(p.x, p.z, 2.6);
+  }
+
+  // Spring: Blossom Pagodas & Torii Archways
+  toriiArch(0.044);
+  toriiArch(0.118);
+  blossomPagoda(0.036, -10.5, 1.0);
+  blossomPagoda(0.064, 11.2, 0.95);
   cottage(0.125, 10.5, 0xffe8ec, 0xf07f3a, 0.92);
-  cottage(0.142, -11, 0xfff4e0, 0xd95f2a, 1);
-  cottage(0.175, -11, 0xfff8e8, 0xd95f2a, 1.05);
-  // Summer cottages + fence
-  cottage(0.245, -11, 0xfff4e0, 0x2e7d46, 1);
-  cottage(0.335, 11, 0xfff8e8, 0xe86a2e, 0.95);
-  cottage(0.38, -11, 0xffe8ec, 0x1d5c46, 1.02);
-  fenceRun(0.27, 0.3, 4.5, 0xf3e0c2);
+  blossomPagoda(0.145, -11.2, 1.05);
+  cottage(0.175, -11, 0xfff8e8, 0xd95f2a, 1.0);
+
+  // Summer: Coastal Lighthouses, Boathouses (left bank) & Wooden Harbor Piers (right river)
+  coastalLighthouse(0.222, -10.8);
+  harborBoathouse(0.258, -11.2);
+  harborBoathouse(0.335, -11.2);
+  coastalLighthouse(0.368, -10.8);
+  harborPier(0.236);
+  harborPier(0.292);
+  harborPier(0.348);
   (function mushroom() {
     var p = posAt(0.082, 6.2, 0);
     var g = new THREE.Group(); g.position.copy(p);
@@ -2886,11 +3383,12 @@
   fenceRun(0.13, 0.162, -4.4, 0xf3e0c2);
   fenceRun(0.09, 0.12, 4.5, 0xffffff);
 
-  // Autumn: cottages, windmill, bridge + river
-  cottage(0.425, 10.5, 0xfff0d8, 0xd95f2a, 1);
+  // Autumn: Harvest Barns, Grain Silos, Windmill, Bridge + River
+  harvestBarn(0.425, 11.2);
+  grainSilo(0.432, 14.8);
   cottage(0.44, -11, 0xffe4c8, 0xa83e1f, 0.95);
-  cottage(0.51, 11, 0xfff0d8, 0xe0641f, 1);
-  cottage(0.575, -10.5, 0xffe4c8, 0xe86a2e, 0.95);
+  harvestBarn(0.51, 11.4);
+  grainSilo(0.572, -11.2);
   cottage(0.58, 11, 0xffe4c8, 0xd95f2a, 0.92);
   var windmillBlades;
   (function windmill() {
@@ -3061,42 +3559,61 @@
     windowPane(0.5, 0.6, -1.15, 1.25, 1.45, g, -0.65);
     world.add(g); register(p.x, p.z, 2.9);
   }
-  marketStall(0.655, 9.5, '#e03a2e', '#fff6e0');
-  marketStall(0.67, -10, '#f28c28', '#fff6e0');
-  marketStall(0.725, -9.5, '#2a9d8f', '#fff6e0');
-  marketStall(0.782, 10, '#9b59b6', '#fff6e0');
-  thatchedHut(0.685, -11.5);
-  thatchedHut(0.755, -11.5);
-  thatchedHut(0.765, 10.5);
-  fenceRun(0.69, 0.71, 4.5, 0xc9a870);
-  (function desertPond() {
-    var p = posAt(0.68, 14, 0);
-    flatDisc(4.3, 0xe8c078, p.x, 0.06, p.z, world, { irregular: true });
-    flatDisc(3.8, 0x14a8bc, p.x, 0.1, p.z, world, { material: waterMat, irregular: true });
-    flatDisc(2.4, 0x5fd0d8, p.x - 0.7, 0.13, p.z + 0.5, world, { cast: false, irregular: true });
-    for (var i = 0; i < 7; i++) {
-      var a = rr(0, Math.PI * 2);
-      cone(0.16, rr(0.7, 1.2), 5, 0x3a9d5c, p.x + Math.cos(a) * 4.1, 0.45, p.z + Math.sin(a) * 4.1, world);
-    }
-    register(p.x, p.z, 4.6);
-  })();
-
-  // Winter: cottages, snowman, deer, lampposts, frozen pond
-  cottage(0.825, 11, 0xf4f9fc, 0xe8f2f8, 1);
-  cottage(0.85, -11, 0xfff4e0, 0xdceef8, 0.95);
-  cottage(0.915, 11, 0xf4f9fc, 0xe8f2f8, 1);
-  cottage(0.925, -10.5, 0xfff4e0, 0xf0f6fa, 0.95);
-  cottage(0.975, 11, 0xe8f0f8, 0xffffff, 0.9);
-  lamppost(0.842, -5.2);
-  lamppost(0.87, 5.2);
-  lamppost(0.945, -5.2);
-  lamppost(0.952, 5.2);
-  fenceRun(0.895, 0.92, -4.5, 0xdceef8);
-  (function snowman() {
-    var t = 0.885, side = 6.4;
+  function desertKasbah(t, side) {
     var f = frameAt(t), p = posAt(t, side, 0);
     var g = new THREE.Group(); g.position.copy(p);
-    g.rotation.y = Math.atan2(-f.right.x, -f.right.z);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
+    box(4.2, 3.2, 3.6, 0xe8c488, 0, 1.6, 0, g, { tex: 'stone' });
+    box(2.5, 2.2, 2.4, 0xdcb272, 0.7, 4.1, -0.3, g, { tex: 'stone' });
+    for (var ci = -1; ci <= 1; ci++) {
+      box(0.55, 0.55, 0.45, 0xd8a866, ci * 1.45, 3.45, 1.6, g, { tex: 'stone', cast: false });
+      box(0.55, 0.55, 0.45, 0xd8a866, ci * 1.45, 3.45, -1.6, g, { tex: 'stone', cast: false });
+    }
+    blob(1.2, 0x228f8e, 0.7, 5.35, -0.3, g, { smooth: true, sy: 0.85, rough: 0.35, metal: 0.15 });
+    cyl(0.05, 0.09, 0.9, 6, 0xe2af46, 0.7, 6.45, -0.3, g, { metal: 0.85, rough: 0.25 });
+    box(1.1, 1.85, 0.12, 0x6a4022, -0.5, 0.92, 1.82, g, { tex: 'wood', cast: false });
+    windowPane(0.65, 0.85, 0.95, 1.9, 1.82, g);
+    windowPane(0.55, 0.75, 0.7, 4.15, 0.92, g);
+    world.add(g); register(p.x, p.z, 3.2);
+  }
+  function alpineChalet(t, side) {
+    var f = frameAt(t), p = posAt(t, side, 0);
+    var g = new THREE.Group(); g.position.copy(p);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(side), -f.right.z * Math.sign(side));
+    box(4.6, 1.3, 4.2, 0x6b7c8a, 0, 0.65, 0, g, { tex: 'stone' });
+    box(4.1, 2.0, 3.7, 0x7c4e2c, 0, 2.25, 0, g, { tex: 'wood' });
+    var roof = prismRoof(5.4, 3.6, 4.6, 0xf2f8fc);
+    roof.position.set(0, 3.15, -2.3);
+    g.add(roof);
+    box(0.75, 2.6, 0.75, 0x60707e, 1.4, 5.2, -0.5, g, { tex: 'stone' });
+    blob(0.55, 0xffffff, 1.4, 6.55, -0.5, g, { smooth: true, sy: 0.35, cast: false });
+    windowPane(1.1, 0.85, 0, 2.2, 1.88, g);
+    windowPane(0.75, 0.75, 0, 4.15, 1.88, g);
+    glowSprite(0xffd280, 3.2, 0.52, 0, 2.4, 2.25, g);
+    world.add(g); register(p.x, p.z, 3.4);
+  }
+
+  // Desert Canyon Alcoves: Sandstone Kasbahs & Bazaar Stalls
+  marketStall(0.655, 7.6, '#e03a2e', '#fff6e0');
+  desertKasbah(0.668, -7.8);
+  marketStall(0.725, -7.6, '#2a9d8f', '#fff6e0');
+  desertKasbah(0.748, 7.8);
+  desertKasbah(0.782, 9.2);
+  fenceRun(0.69, 0.71, 4.4, 0xc9a870);
+
+  // Winter Mountain Cliffside Pass: Alpine Chalets, Lampposts & Snowman on Left Cliff Shelf
+  alpineChalet(0.822, -7.4);
+  alpineChalet(0.875, -7.6);
+  alpineChalet(0.928, -7.4);
+  lamppost(0.838, -4.5);
+  lamppost(0.868, -4.5);
+  lamppost(0.918, -4.5);
+  lamppost(0.954, -4.5);
+  (function snowman() {
+    var t = 0.885, side = -5.6;
+    var f = frameAt(t), p = posAt(t, side, 0);
+    var g = new THREE.Group(); g.position.copy(p);
+    g.rotation.y = Math.atan2(f.right.x, f.right.z);
     blob(0.95, 0xffffff, 0, 0.8, 0, g, { smooth: true, sy: 0.9 });
     blob(0.68, 0xffffff, 0, 1.95, 0, g, { smooth: true });
     blob(0.48, 0xffffff, 0, 2.85, 0, g, { smooth: true });
@@ -3155,16 +3672,6 @@
     g.add(deerHead);
     world.add(g); register(p.x, p.z, 1.7);
   })();
-  (function frozenPond() {
-    var p = posAt(0.915, 13.5, 0);
-    flatDisc(4.6, 0xd4e6f2, p.x, 0.06, p.z, world, { irregular: true });
-    flatDisc(4.1, 0xa8d4ec, p.x, 0.1, p.z, world, { material: iceMat, irregular: true });
-    for (var i = 0; i < 8; i++) {
-      box(rr(1.0, 2.6), 0.03, 0.09, 0xffffff, p.x + rr(-2.6, 2.6), 0.14, p.z + rr(-2.6, 2.6), world, { ry: rr(0, 3), cast: false });
-    }
-    rock(p.x + 4.4, p.z + 1.5, 0.9, 0x9aa8b2, true);
-    register(p.x, p.z, 4.9);
-  })();
 
   // ----- scattered vegetation & details -----
   function scatter(zoneIdx, count, minSide, maxSide, radius, build) {
@@ -3174,6 +3681,7 @@
       var t = zoneIdx * 0.2 + rand() * 0.2;
       if (circDistT(t, BRIDGE_T) < 0.018) continue;
       var side = (rand() < 0.5 ? -1 : 1) * rr(minSide, maxSide);
+      if (!biomeSideClear(t, side)) continue;
       var p = posAt(t, side, 0);
       if (Math.abs(p.x) > 640 || Math.abs(p.z) > 540) continue;
       if (inRiver(p.x, p.z, radius)) continue;
@@ -3380,6 +3888,31 @@
   enemyPts.forEach(function (e) { keepClear.push({ x: e.x, z: e.z, r: e.kind === 'boss' ? 7.5 : 3.6 }); });
   gatePts.forEach(function (g) { keepClear.push({ x: g.x, z: g.z, r: 6 }); });
   var waterSamples = []; // {x,z,r} open water: no props or detail inside
+  // Reserve Summer wide river (right side) & Winter right-side cliff chasm so world-life props never spawn there
+  for (var swi = 0; swi <= 52; swi++) {
+    var swt = 0.202 + (0.380 - 0.202) * (swi / 52);
+    var swf = frameAt(swt);
+    for (var sws = 14; sws <= 54; sws += 16) {
+      waterSamples.push({ x: swf.p.x + swf.right.x * sws, z: swf.p.z + swf.right.z * sws, r: 10.5 });
+    }
+  }
+  for (var wci = 0; wci <= 48; wci++) {
+    var wct = 0.802 + (0.976 - 0.802) * (wci / 48);
+    var wcf = frameAt(wct);
+    for (var wcs = 10; wcs <= 46; wcs += 14) {
+      waterSamples.push({ x: wcf.p.x + wcf.right.x * wcs, z: wcf.p.z + wcf.right.z * wcs, r: 9.5 });
+    }
+    for (var wcl = -12; wcl >= -42; wcl -= 14) {
+      waterSamples.push({ x: wcf.p.x + wcf.right.x * wcl, z: wcf.p.z + wcf.right.z * wcl, r: 9.5 });
+    }
+  }
+  for (var dci = 0; dci <= 44; dci++) {
+    var dct = 0.604 + (0.776 - 0.604) * (dci / 44);
+    var dcf = frameAt(dct);
+    [-16, -30, 16, 30].forEach(function (dcs) {
+      waterSamples.push({ x: dcf.p.x + dcf.right.x * dcs, z: dcf.p.z + dcf.right.z * dcs, r: 9.5 });
+    });
+  }
   var ducks = [];
   var roadGrid = {};
   roadSamples.forEach(function (s, i) {
@@ -4289,20 +4822,15 @@
   }
   villageCluster(0, 0.045, -14);
   villageCluster(0, 0.112, 14.5);
-  villageCluster(1, 0.252, 14);
+  villageCluster(1, 0.252, -14.5);
   villageCluster(1, 0.345, -14.5);
   villageCluster(2, 0.442, -14);
   villageCluster(2, 0.548, 14.5);
-  villageCluster(3, 0.642, -14);
-  villageCluster(3, 0.738, 14.5);
-  villageCluster(4, 0.848, 14);
-  villageCluster(4, 0.928, -14.5);
   // enrich the existing lone cottages so they read as lived-in too
   var EXISTING_COTTAGES = [
-    [0, 0.035, -10], [0, 0.062, 11], [0, 0.125, 10.5], [0, 0.142, -11], [0, 0.175, -11],
-    [1, 0.245, -11], [1, 0.335, 11], [1, 0.38, -11],
-    [2, 0.425, 10.5], [2, 0.44, -11], [2, 0.51, 11], [2, 0.575, -10.5], [2, 0.58, 11],
-    [4, 0.825, 11], [4, 0.85, -11], [4, 0.915, 11], [4, 0.925, -10.5], [4, 0.975, 11]
+    [0, 0.036, -10.5], [0, 0.064, 11.2], [0, 0.125, 10.5], [0, 0.145, -11.2], [0, 0.175, -11],
+    [1, 0.258, -11.2], [1, 0.335, -11.2],
+    [2, 0.425, 11.2], [2, 0.44, -11], [2, 0.51, 11.4], [2, 0.58, 11]
   ];
   EXISTING_COTTAGES.forEach(function (c, ci) {
     var zone = c[0], t = c[1], side = c[2];
@@ -6257,16 +6785,31 @@
       var lamp = glowSprite(0xffc95e, 2.2, 0.62, tx, 6.2, -1.65, g);
       lamp.material = lamp.material.clone();
     });
-    if (def.zone === 4) {
+    if (def.zone === 0) {
+      // Spring: crimson pagoda eaves & golden finials on checkpost towers
+      [-4.45, 4.45].forEach(function (tx) {
+        box(3.4, 0.24, 3.4, 0xb8323a, tx, 7.2, 0, g, { tex: 'shingle', cast: false });
+        cyl(0.06, 0.12, 1.3, 6, 0xe2af46, tx, 8.9, 0, g, { metal: 0.85, rough: 0.28, cast: false });
+      });
+    } else if (def.zone === 1) {
+      // Summer: coastal naval signal masts & striped pennants
+      [-4.45, 4.45].forEach(function (tx) {
+        cyl(0.07, 0.09, 2.4, 6, 0x5c3b22, tx, 8.6, 0, g, { tex: 'wood', cast: false });
+        box(0.08, 0.65, 1.6, 0x1e6b68, tx, 9.2, -0.8, g, { cast: false });
+      });
+    } else if (def.zone === 3) {
+      // Desert: turquoise glazed sandstone domes on flanking bastions
+      [-4.45, 4.45].forEach(function (tx) {
+        blob(1.45, 0x228f8e, tx, 7.75, 0, g, { smooth: true, sy: 0.85, rough: 0.35, metal: 0.15, cast: false });
+      });
+      cone(0.55, 1.6, 9, 0x2e9d5c, -6.9, 0.8, 2.0, g);
+      cone(0.45, 1.25, 9, 0x35a864, 6.95, 0.62, 2.05, g);
+    } else if (def.zone === 4) {
       blob(1.55, 0xffffff, -4.45, 7.68, 0, g, { sy: 0.32, cast: false });
       blob(1.55, 0xffffff, 4.45, 7.68, 0, g, { sy: 0.32, cast: false });
       blob(1.30, 0xffffff, -14.4, 6.05, 0.15, g, { sy: 0.30, cast: false });
       blob(1.30, 0xffffff, 14.4, 6.05, 0.15, g, { sy: 0.30, cast: false });
       blob(3.4, 0xffffff, 0, 0.35, -2.3, g, { sy: 0.22, sx: 1.6, cast: false });
-    }
-    if (def.zone === 3) {
-      cone(0.55, 1.6, 9, 0x2e9d5c, -6.9, 0.8, 2.0, g);
-      cone(0.45, 1.25, 9, 0x35a864, 6.95, 0.62, 2.05, g);
     }
     var cannons = [];
     if (def.armed || def.shotDmg) {
@@ -6459,6 +7002,121 @@
     built.shield = makeShieldMesh(built.group, 4.9, 3.6, 3.1, -2.3);
     return built;
   }
+
+  // ----- biome-unique enemies: Summer Gunship, Desert Sun Obelisk, Winter Frost Spire -----
+  function buildGunship(def) {
+    var f = frameAt(def.t);
+    var p = new THREE.Vector3(f.p.x + f.right.x * def.side, 0.22, f.p.z + f.right.z * def.side);
+    var g = new THREE.Group();
+    g.position.copy(p);
+    // Orient broadside toward the road (local +Z faces the road on the ship's port side)
+    g.rotation.y = Math.atan2(-f.right.x, -f.right.z);
+    // Curved papercraft wooden warship hull (wide along local X, facing road along local +Z)
+    box(8.8, 1.55, 3.1, 0x6b4024, 0, 0.9, 0, g, { tex: 'wood' });
+    box(7.8, 0.55, 2.75, 0x4c2c18, 0, 0.25, 0, g, { tex: 'wood' });
+    // Tapered bow & raised stern forecastle
+    cone(1.65, 2.8, 4, 0x6b4024, 5.4, 1.05, 0, g, { rz: -Math.PI / 2, ry: Math.PI / 4, tex: 'wood' });
+    cyl(0.08, 0.14, 3.0, 6, 0x8a5a36, 6.7, 1.95, 0, g, { rz: -1.15, tex: 'wood', cast: false });
+    box(2.7, 1.4, 2.95, 0x5c361e, -3.2, 2.2, 0, g, { tex: 'wood' });
+    box(8.9, 0.24, 3.35, 0xc89a5c, 0, 1.72, 0, g, { tex: 'wood' });
+    // Gold brass gunwale stripe + stern cabin lanterns
+    box(8.6, 0.22, 3.22, 0xd9a441, 0, 1.35, 0, g, { metal: 0.78, rough: 0.34, cast: false });
+    windowPane(0.65, 0.55, -3.2, 2.3, 1.5, g);
+    glowSprite(0xffd280, 2.2, 0.55, -4.6, 2.5, 0, g);
+    // Tall timber mast + billowed crimson-and-cream striped sail + crow's nest + naval pennant
+    cyl(0.15, 0.22, 9.6, 8, 0x5c3b22, 0.3, 5.6, 0, g, { tex: 'wood' });
+    box(0.2, 0.2, 4.6, 0x6b4024, 0.3, 8.2, 0, g, { tex: 'wood', cast: false });
+    box(0.2, 0.2, 5.4, 0x6b4024, 0.3, 4.4, 0, g, { tex: 'wood', cast: false });
+    var sail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 4.1, 4.7),
+      new THREE.MeshStandardMaterial({ map: stripeTexture('#d43b33', '#fff6e0'), roughness: 0.85, metalness: 0.0 })
+    );
+    sail.position.set(0.65, 6.25, 0);
+    sail.rotation.y = 0.25;
+    sail.castShadow = true;
+    g.add(sail);
+    cyl(0.75, 0.62, 0.65, 10, 0x5c3b22, 0.3, 8.95, 0, g, { tex: 'wood', cast: false });
+    box(1.9, 0.45, 0.08, 0xc93a32, -0.65, 10.2, 0, g, { cast: false });
+    noMerge(g);
+    // Two broadside deck cannons aimed at the castle!
+    var cannons = [
+      makeEnemyCannon(g, -1.6, 2.25, 1.35, 1.15, def.shotDmg, def.shotEvery),
+      makeEnemyCannon(g,  2.0, 2.25, 1.35, 1.15, def.shotDmg, def.shotEvery)
+    ];
+    world.add(g);
+    return { group: g, cannons: cannons, bobPhase: rr(0, Math.PI * 2) };
+  }
+
+  function buildObelisk(def) {
+    var f = frameAt(def.t), p = posAt(def.t, def.side, 0);
+    var g = new THREE.Group();
+    g.position.copy(p);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(def.side), -f.right.z * Math.sign(def.side));
+    // Stepped sandstone pedestal + tapered carved obelisk shaft + gold bands
+    box(3.8, 1.1, 3.8, 0xc89a5c, 0, 0.55, 0, g, { tex: 'stone' });
+    box(3.0, 0.9, 3.0, 0xd8ad6c, 0, 1.5, 0, g, { tex: 'stone' });
+    cyl(0.85, 1.45, 6.2, 4, 0xe2bc7e, 0, 5.0, 0, g, { ry: Math.PI / 4, tex: 'stone' });
+    [3.0, 5.2, 7.2].forEach(function (by) {
+      var r = 1.45 - (by - 1.9) * 0.1;
+      cyl(r, r + 0.05, 0.24, 4, 0xe2af46, 0, by, 0, g, { ry: Math.PI / 4, metal: 0.85, rough: 0.28, cast: false });
+    });
+    // Floating blazing sun-crystal core at the apex
+    var core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.95, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffd24c, emissive: 0xff6a1a, emissiveIntensity: 2.2, roughness: 0.18, metalness: 0.2, flatShading: true })
+    );
+    core.position.set(0, 9.2, 0);
+    g.add(core);
+    var ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.42, 0.11, 8, 20),
+      new THREE.MeshStandardMaterial({ color: 0xe2af46, emissive: 0xff9a2e, emissiveIntensity: 0.8, roughness: 0.26, metalness: 0.86 })
+    );
+    ring.position.set(0, 9.2, 0);
+    ring.rotation.x = Math.PI / 3;
+    g.add(ring);
+    glowSprite(0xffae3e, 4.8, 0.72, 0, 9.2, 0, g);
+    noMerge(g);
+    var cannons = [makeEnemyCannon(g, 0, 6.4, 1.05, 1.25, def.shotDmg, def.shotEvery)];
+    world.add(g);
+    return { group: g, cannons: cannons, core: core, ring: ring };
+  }
+
+  function buildFrostSpire(def) {
+    var f = frameAt(def.t), p = posAt(def.t, def.side, 0);
+    var g = new THREE.Group();
+    g.position.copy(p);
+    g.rotation.y = Math.atan2(-f.right.x * Math.sign(def.side), -f.right.z * Math.sign(def.side));
+    // Rugged granite cliff anchor + crystalline icy spire bastion
+    cyl(2.2, 2.8, 1.8, 7, 0x5c6f7e, 0, 0.9, 0, g, { tex: 'stone' });
+    cyl(1.45, 2.05, 5.4, 6, 0x7b9ab2, 0, 4.4, 0, g, { tex: 'stone' });
+    // Jagged flanking ice shards
+    for (var si = 0; si < 4; si++) {
+      var a = si * Math.PI / 2 + 0.4;
+      cone(0.55, 3.2, 5, 0xa8e0f8, Math.cos(a) * 1.45, 4.8, Math.sin(a) * 1.45, g, { material: iceMat });
+    }
+    var core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.05, 0),
+      new THREE.MeshStandardMaterial({ color: 0xb8f4ff, emissive: 0x38c8f0, emissiveIntensity: 2.0, roughness: 0.14, metalness: 0.15, flatShading: true })
+    );
+    core.position.set(0, 8.6, 0);
+    g.add(core);
+    var ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.5, 0.1, 8, 18),
+      new THREE.MeshStandardMaterial({ color: 0xd8f4ff, emissive: 0x53d8e8, emissiveIntensity: 1.0, roughness: 0.2, metalness: 0.5 })
+    );
+    ring.position.set(0, 8.6, 0);
+    ring.rotation.x = Math.PI / 2.6;
+    g.add(ring);
+    glowSprite(0x7ae8ff, 4.8, 0.68, 0, 8.6, 0, g);
+    noMerge(g);
+    var cannons = [
+      makeEnemyCannon(g, -0.75, 5.5, 1.35, 1.05, def.shotDmg, def.shotEvery),
+      makeEnemyCannon(g,  0.75, 5.5, 1.35, 1.05, def.shotDmg, def.shotEvery)
+    ];
+    world.add(g);
+    return { group: g, cannons: cannons, core: core, ring: ring };
+  }
+
   function hideEnemyExtras(e) {
     if (e.shield) { e.shield.mesh.visible = false; e.shield.rim.visible = false; }
     if (e.beam) e.beam.visible = false;
@@ -6493,11 +7151,14 @@
       def.kind === 'sapper' ? buildSapper(def) :
       def.kind === 'mortar' ? buildMortar(def) :
       def.kind === 'drone' ? buildDrone(def) :
-      def.kind === 'generator' ? buildGenerator(def) : buildWatchtower(def);
+      def.kind === 'generator' ? buildGenerator(def) :
+      def.kind === 'gunship' ? buildGunship(def) :
+      def.kind === 'obelisk' ? buildObelisk(def) :
+      def.kind === 'frostspire' ? buildFrostSpire(def) : buildWatchtower(def);
     if (def.kind === 'boss') built.shield = makeShieldMesh(built.group, 12.2, 9.2, 7.6, -4.6);
     var orderInStage = 0;
     enemies.forEach(function (oe) { if (oe.stage === def.zone) orderInStage++; });
-    var special = ['sapper', 'mortar', 'drone', 'shielded', 'generator'].indexOf(def.kind) >= 0;
+    var special = ['sapper', 'mortar', 'drone', 'shielded', 'generator', 'gunship', 'obelisk', 'frostspire'].indexOf(def.kind) >= 0;
     var e = {
       def: def, kind: def.kind, zone: def.zone, stage: def.zone, t: def.t, name: def.name,
       order: special ? 4 : orderInStage,
@@ -6505,6 +7166,7 @@
       shield: built.shield || null, beam: built.beam || null,
       rotors: built.rotors || null, core: built.core || null, ring: built.ring || null,
       bomb: built.bomb || null, warn: built.warn || null, tube: built.tube || null,
+      bobPhase: built.bobPhase || 0,
       generators: [], parent: null, shielded: false, phase: 1,
       dormant: !!def.wave, wave: !!def.wave, sapperState: 'wait', beepTimer: 0,
       mortarTimer: 2 + Math.random() * 2, barrageTimer: 3, healTarget: null,
@@ -6512,15 +7174,19 @@
       maxHp: def.hp, hp: def.hp, alive: true, active: false, enraged: false,
       aimY: def.kind === 'boss' ? 6.0 : def.kind === 'checkpost' || def.kind === 'shielded' ? 3.6 :
         def.kind === 'sapper' ? 1.2 : def.kind === 'drone' ? 6.4 : def.kind === 'generator' ? 3.4 :
+        def.kind === 'gunship' ? 2.8 : def.kind === 'obelisk' || def.kind === 'frostspire' ? 5.6 :
         def.kind === 'mortar' ? 3.4 : 5.2,
       labelY: def.kind === 'boss' ? 24.8 : def.kind === 'checkpost' || def.kind === 'shielded' ? 11.8 :
         def.kind === 'sapper' ? 3.4 : def.kind === 'drone' ? 8.6 : def.kind === 'generator' ? 5.6 :
+        def.kind === 'gunship' ? 11.6 : def.kind === 'obelisk' || def.kind === 'frostspire' ? 11.4 :
         def.kind === 'mortar' ? 6.6 : 9.7,
       radius: def.kind === 'boss' ? 8.0 : def.kind === 'checkpost' || def.kind === 'shielded' ? 4.6 :
+        def.kind === 'gunship' ? 4.2 : def.kind === 'obelisk' || def.kind === 'frostspire' ? 2.8 :
         def.kind === 'sapper' ? 1.6 : def.kind === 'drone' ? 1.7 : def.kind === 'generator' ? 2.0 :
         def.kind === 'mortar' ? 2.7 : 2.6,
       stopDist: def.kind === 'boss' ? 18.5 : 12.5,
       scoreValue: def.kind === 'boss' ? 1000 : def.kind === 'checkpost' || def.kind === 'shielded' ? 250 :
+        def.kind === 'gunship' ? 220 : def.kind === 'obelisk' ? 240 : def.kind === 'frostspire' ? 260 :
         def.kind === 'sapper' ? 90 : def.kind === 'drone' ? 140 : def.kind === 'generator' ? 160 :
         def.kind === 'mortar' ? 180 : 150,
       collapse: 0, parts: []
@@ -6532,9 +7198,10 @@
         vel: new THREE.Vector3(), angVel: new THREE.Vector3()
       });
     });
-    if (def.kind !== 'drone') {
+    if (def.kind !== 'drone' && def.kind !== 'gunship') {
       var aoRx = def.kind === 'boss' ? 11.2 : (def.kind === 'checkpost' || def.kind === 'shielded') ? 6.4 :
         def.kind === 'watchtower' ? 3.5 : def.kind === 'mortar' ? 3.4 :
+        def.kind === 'obelisk' || def.kind === 'frostspire' ? 3.4 :
         def.kind === 'generator' ? 2.5 : 1.7;
       var aoRz = def.kind === 'boss' ? 9.6 : (def.kind === 'checkpost' || def.kind === 'shielded') ? 4.8 : aoRx;
       var aoOp = def.kind === 'boss' ? 0.44 : def.kind === 'sapper' ? 0.36 : 0.40;
@@ -6545,6 +7212,9 @@
     var label = document.createElement('div');
     label.className = 'enemy-label' + (def.kind === 'boss' ? ' boss-label' : '');
     label.innerHTML = '<div>' + (def.kind === 'boss' ? '&#9733; BOSS · ' :
+      def.kind === 'gunship' ? '&#9875; ' :
+      def.kind === 'obelisk' ? '&#9728; ' :
+      def.kind === 'frostspire' ? '&#10052; ' :
       def.kind === 'sapper' ? '&#9888; ' : def.kind === 'drone' ? '&#10010; ' :
       def.kind === 'generator' ? '&#9670; ' : def.kind === 'mortar' ? '&#9673; ' : '') + def.name +
       '</div><div class="bar"><div class="fill" style="width:100%"></div></div><div class="hp">' + def.hp + ' / ' + def.hp + ' HP</div>';
@@ -9005,6 +9675,20 @@
           }
         } else if (e.beam) {
           e.beam.visible = false;
+        }
+      } else if (e.kind === 'gunship') {
+        var ph = e.bobPhase || 0;
+        e.group.position.y = e.spawnPos.y + Math.sin(elapsed * 1.9 + ph) * 0.22;
+        e.group.rotation.z = Math.sin(elapsed * 1.35 + ph * 1.4) * 0.045;
+        e.group.rotation.x = Math.cos(elapsed * 1.15 + ph) * 0.03;
+      } else if (e.kind === 'obelisk' || e.kind === 'frostspire') {
+        if (e.core) {
+          e.core.rotation.y += dt * 1.8;
+          e.core.position.y = (e.kind === 'obelisk' ? 9.2 : 8.6) + Math.sin(elapsed * 2.6 + e.t * 40) * 0.28;
+        }
+        if (e.ring) {
+          e.ring.rotation.z += dt * 1.3;
+          e.ring.position.y = e.core ? e.core.position.y : 8.8;
         }
       } else if (e.kind === 'boss' && e.phase >= 2) {
         e.barrageTimer -= dt;
