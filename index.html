@@ -2230,22 +2230,26 @@
   }
   function hillSideFalloff(side) {
     var a = Math.abs(side);
-    if (a <= 3.6) return 1;
-    if (a >= 26.5) return 0;
-    return 0.5 * (1 + Math.cos(Math.PI * (a - 3.6) / 22.9));
+    if (a <= 5.5) return 1;
+    if (a >= 36.0) return 0;
+    return 0.5 * (1 + Math.cos(Math.PI * (a - 5.5) / 30.5));
   }
   function roadSlopeAt(t, side) {
     t = ((t % 1) + 1) % 1;
     var h = roadHillHeight(t);
     // Summer right side slopes down quickly to the wide river shoreline
     if (t >= 0.200 && t <= 0.382 && side > 3.6) {
-      var sr = Math.max(0, 1 - (side - 3.6) / 3.2);
+      var sr = Math.max(0, 1 - (side - 3.6) / 3.4);
       return h * sr * sr;
     }
     // Winter right side plunges steeply off the alpine cliff edge
     if (t >= 0.800 && t <= 0.978 && side > 3.6) {
-      var wr = Math.max(0, 1 - (side - 3.6) / 3.8);
+      var wr = Math.max(0, 1 - (side - 3.6) / 4.2);
       return h * wr * wr;
+    }
+    // Winter left side keeps a level alpine shelf out to the mountain wall base (s = -9.5)
+    if (t >= 0.800 && t <= 0.978 && side < 0 && side >= -10.5) {
+      return h;
     }
     return h * hillSideFalloff(side);
   }
@@ -2254,7 +2258,7 @@
     t = ((t % 1) + 1) % 1;
     if (t >= 0.200 && t <= 0.382 && side > 4.5) return false;                  // Summer wide river on right
     if (t >= 0.602 && t <= 0.778 && Math.abs(side) > 9.4) return false;        // Desert narrow canyon walls
-    if (t >= 0.800 && t <= 0.978 && (side > 3.9 || side < -9.2)) return false; // Winter right cliff drop & left mountain wall
+    if (t >= 0.800 && t <= 0.978 && (side > 3.9 || side < -8.8)) return false; // Winter right cliff drop & left mountain wall
     return true;
   }
   function bridgeBump(t) {
@@ -2344,9 +2348,9 @@
       var mp = posAt(mt, mside, 0);
       if (Math.abs(mp.x) > 620 || Math.abs(mp.z) > 520) continue;
       var mr2 = rr(2.6, 4.6);
-      blob(mr2, zone.patch, mp.x, -mr2 * 0.62, mp.z, world, { sy: 0.42, sx: rr(1.1, 1.5), ry: rr(0, 3), cast: false });
-      blob(mr2 * 0.62, zone.ground, mp.x + rr(-0.8, 0.8), -mr2 * 0.34, mp.z + rr(-0.8, 0.8), world, { sy: 0.4, sx: rr(1.0, 1.4), ry: rr(0, 3), cast: false });
-      if (zi === 4) blob(mr2 * 0.4, 0xdceaf4, mp.x, mr2 * 0.1, mp.z, world, { sy: 0.3, cast: false });
+      blob(mr2, zone.patch, mp.x, mp.y - mr2 * 0.62, mp.z, world, { sy: 0.42, sx: rr(1.1, 1.5), ry: rr(0, 3), cast: false });
+      blob(mr2 * 0.62, zone.ground, mp.x + rr(-0.8, 0.8), mp.y - mr2 * 0.34, mp.z + rr(-0.8, 0.8), world, { sy: 0.4, sx: rr(1.0, 1.4), ry: rr(0, 3), cast: false });
+      if (zi === 4) blob(mr2 * 0.4, 0xdceaf4, mp.x, mp.y + mr2 * 0.1, mp.z, world, { sy: 0.3, cast: false });
     }
   });
 
@@ -2465,7 +2469,7 @@
   // ---------- 3D contoured hillside embankment under sloping road zones ----------
   (function buildRoadHillsideEmbankment() {
     var N = 560;
-    var cross = [-27.5, -21.0, -14.5, -8.5, -4.0, 0.0, 4.0, 8.5, 14.5, 21.0, 27.5];
+    var cross = [-36.5, -29.0, -22.0, -15.5, -10.0, -5.5, -3.6, 0.0, 3.6, 5.5, 10.0, 15.5, 22.0, 29.0, 36.5];
     var cols = cross.length;
     var pos = [], colArr = [], idx = [];
     var cTmp = new THREE.Color();
@@ -2488,22 +2492,23 @@
         var s = cross[c];
         var y;
         var colR = cTmp.r, colG = cTmp.g, colB = cTmp.b;
-        if (isSummerRiv && s > 4.0) {
+        if (isSummerRiv && s > 3.6) {
           // Sandy bank sloping quickly into the wide Summer river
-          var sr = Math.max(0, 1 - (s - 4.0) / 3.4);
+          var sr = Math.max(0, 1 - (s - 3.6) / 3.4);
           y = s > 7.4 ? -0.45 : (hCenter * sr * sr - 0.04);
           colR = cBank.r; colG = cBank.g; colB = cBank.b;
-        } else if (isWinterPass && s > 4.0) {
-          // Sheer alpine granite cliff face plunging steeply down to the icy valley floor
-          var wr = Math.max(0, 1 - (s - 4.0) / 5.2);
-          y = s > 9.5 ? -0.55 : (hCenter * wr * wr * wr - 0.06);
-          var rockMix = Math.min(1, (s - 4.0) / 4.5);
+        } else if (isWinterPass && s > 3.6) {
+          // Steep granite cliff shoulder plunging down behind rightCliff into the icy valley floor
+          var wr = Math.max(0, 1 - (s - 3.6) / 4.2);
+          y = s > 8.5 ? -0.65 : (hCenter * wr * wr - 0.08);
+          var rockMix = Math.min(1, (s - 3.6) / 4.0);
           colR = cTmp.r * (1 - rockMix) + cRock.r * rockMix;
           colG = cTmp.g * (1 - rockMix) + cRock.g * rockMix;
           colB = cTmp.b * (1 - rockMix) + cRock.b * rockMix;
         } else {
-          var fall = hillSideFalloff(s);
-          y = hCenter > 0.04 ? (hCenter * fall - (fall < 0.05 ? 0.18 : 0.03)) : -0.18;
+          var slopeY = roadSlopeAt(t, s);
+          var atEdge = (c === 0 || c === cols - 1);
+          y = hCenter > 0.04 ? (atEdge ? -0.22 : (slopeY - 0.03)) : -0.22;
         }
         pos.push(f.p.x + f.right.x * s, y, f.p.z + f.right.z * s);
         var shade = 0.92 + 0.10 * Math.min(1, Math.max(-0.3, y / 6.5));
@@ -2515,7 +2520,8 @@
           var b = a + 1;
           var d = a + cols;
           var e = d + 1;
-          idx.push(a, d, b, b, d, e);
+          // CCW outward winding: (b - a) x (d - a) = (+right) x (+tan) = +Y (upward)
+          idx.push(a, b, d, b, e, d);
         }
       }
     }
@@ -2567,7 +2573,7 @@
         wIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
         fIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
         var ba = i * 3;
-        bIdx.push(ba, ba + 3, ba + 1, ba + 1, ba + 3, ba + 4, ba + 1, ba + 4, ba + 2, ba + 2, ba + 4, ba + 5);
+        bIdx.push(ba, ba + 1, ba + 3, ba + 1, ba + 4, ba + 3, ba + 1, ba + 2, ba + 4, ba + 2, ba + 5, ba + 4);
       }
     }
     var wg = new THREE.BufferGeometry();
@@ -2620,8 +2626,8 @@
 
     function buildWallSide(dir) {
       // Cross-section from canyon floor edge out & up into steep stepped mesa cliffs
-      var profS = [9.8, 11.4, 14.2, 18.0, 26.5, 40.0];
-      var profH = [-0.8, 9.5, 17.5, 25.5, 27.0, 2.0];
+      var profS = [9.8, 11.4, 14.2, 18.0, 26.5, 42.0];
+      var profH = [-1.8, 9.5, 17.5, 25.5, 27.0, -2.2];
       var cols = profS.length;
       var pos = [], col = [], idx = [];
       for (var i = 0; i <= N; i++) {
@@ -2634,7 +2640,7 @@
         var pinch = Math.sin(frac * 23.0 + dir * 1.4) * 1.1;
         for (var c = 0; c < cols; c++) {
           var s = dir * (profS[c] + (c > 0 && c < cols - 1 ? pinch : 0));
-          var h = c === 0 ? (roadY - 0.8) : (roadY + (profH[c] + (c >= 2 && c <= 4 ? cragA : cragA * 0.4)) * mask);
+          var h = c === 0 ? (roadY - 1.8) : (c === cols - 1 ? -2.2 : (roadY + (profH[c] + (c >= 2 && c <= 4 ? cragA : cragA * 0.4)) * mask));
           pos.push(f.p.x + f.right.x * s, h, f.p.z + f.right.z * s);
           var sc = strata[Math.min(strata.length - 1, c)];
           var bandShift = 0.92 + 0.14 * Math.sin(h * 0.42 + frac * 12.0);
@@ -2643,8 +2649,9 @@
         if (i < N) {
           for (var c2 = 0; c2 < cols - 1; c2++) {
             var a = i * cols + c2, b = a + 1, d = a + cols, e = d + 1;
-            if (dir > 0) idx.push(a, d, b, b, d, e);
-            else idx.push(a, b, d, b, e, d);
+            // Outward CCW winding facing inward toward the canyon road and up toward the sky
+            if (dir > 0) idx.push(a, b, d, b, e, d);
+            else idx.push(a, d, b, b, d, e);
           }
         }
       }
@@ -2695,9 +2702,9 @@
       roughnessMap: roughTex.stone, flatShading: true
     }), { freq: 0.028, colAmp: 0.11, roughAmp: 0.08, warmTint: [1.02, 1.04, 1.06], coolTint: [0.84, 0.90, 1.04] });
 
-    // LEFT side (-right): towering snow-capped alpine granite mountain wall (rooted deeply below y=0, no floating edge)
-    var profS = [-4.2, -7.2, -11.8, -19.5, -31.0, -48.0];
-    var profH = [-1.5, 9.5, 21.0, 32.5, 39.5, 6.0];
+    // LEFT side (-right): solid, outward-facing snow-capped alpine granite mountain wall rising behind the left chalet/tower shelf
+    var profS = [-9.0, -11.6, -16.8, -24.5, -36.0, -54.0];
+    var profH = [-2.5, 10.5, 23.0, 35.5, 43.0, -2.5];
     var cGranite = new THREE.Color(0x5d6f7e);
     var cSlate = new THREE.Color(0x4a5a68);
     var cSnow = new THREE.Color(0xeef6fc);
@@ -2712,9 +2719,9 @@
       var crag = Math.sin(frac * 41.0) * 4.2 + Math.cos(frac * 89.0) * 2.1;
       for (var c = 0; c < cols; c++) {
         var s = profS[c] + (c >= 1 && c <= 3 ? Math.sin(frac * 29.0 + c) * 0.85 : 0);
-        var h = c === 0 ? -2.0 : (roadY + (profH[c] + (c >= 2 && c <= 4 ? crag : crag * 0.35)) * mask);
+        var h = c === 0 ? (roadY - 2.5) : (c === cols - 1 ? -2.5 : (roadY + (profH[c] + (c >= 2 && c <= 4 ? crag : crag * 0.35)) * mask));
         pos.push(f.p.x + f.right.x * s, h, f.p.z + f.right.z * s);
-        var snowMix = c === 0 ? 0.55 : c >= 3 ? 0.92 : (c === 2 ? 0.45 : 0.16);
+        var snowMix = c === 0 ? 0.60 : c >= 3 ? 0.90 : (c === 2 ? 0.48 : 0.22);
         var baseC = (c % 2 === 0 ? cGranite : cSlate);
         col.push(
           baseC.r * (1 - snowMix) + cSnow.r * snowMix,
@@ -2725,7 +2732,8 @@
       if (i < N) {
         for (var c2 = 0; c2 < cols - 1; c2++) {
           var a = i * cols + c2, b = a + 1, d = a + cols, e = d + 1;
-          idx.push(a, b, d, b, e, d);
+          // Outward CCW winding: (d - a) x (b - a) = (+tan) x (-right + up) = (+right, +up) facing the road & sky!
+          idx.push(a, d, b, b, d, e);
         }
       }
     }
@@ -2738,28 +2746,29 @@
     leftCliff.castShadow = true;
     world.add(leftCliff);
 
-    // RIGHT side (+right): sheer craggy alpine granite cliff-face plunging from road edge (s=3.1) down to valley floor
+    // RIGHT side (+right): sheer craggy alpine granite cliff-face plunging from road edge (s=3.0) down to valley floor
     var rPos = [], rCol = [], rIdx = [];
-    var rS = [3.05, 4.35, 6.2, 10.5];
+    var rS = [3.0, 4.4, 6.8, 10.2, 14.5];
     var rCols = rS.length;
     for (var ri = 0; ri <= N; ri++) {
       var rFrac = ri / N;
       var rt = t0 + (t1 - t0) * rFrac;
       var rf = frameAt(rt);
       var rY = roadHillHeight(rt);
-      var ledgeCrag = Math.sin(rFrac * 57.0) * 0.45;
+      var ledgeCrag = Math.sin(rFrac * 57.0) * 0.45 + Math.cos(rFrac * 113.0) * 0.25;
       for (var rc = 0; rc < rCols; rc++) {
-        var rs = rS[rc] + (rc === 1 || rc === 2 ? ledgeCrag : 0);
-        var rh = rc === 0 ? (rY + 0.04) : rc === 1 ? (rY * 0.62) : rc === 2 ? (rY * 0.22) : -1.2;
+        var rs = rS[rc] + (rc >= 1 && rc <= 3 ? ledgeCrag : 0);
+        var rh = rc === 0 ? (rY + 0.04) : rc === 1 ? (rY * 0.68) : rc === 2 ? (rY * 0.34) : rc === 3 ? (rY * 0.10) : -2.0;
         rPos.push(rf.p.x + rf.right.x * rs, rh, rf.p.z + rf.right.z * rs);
-        var sm = rc === 0 ? 0.85 : rc === 1 ? 0.22 : 0.12;
+        var sm = rc === 0 ? 0.88 : rc === 1 ? 0.24 : rc === 2 ? 0.14 : 0.08;
         var bc = rc % 2 === 0 ? cGranite : cSlate;
         rCol.push(bc.r * (1 - sm) + cSnow.r * sm, bc.g * (1 - sm) + cSnow.g * sm, bc.b * (1 - sm) + cSnow.b * sm);
       }
       if (ri < N) {
         for (var rc2 = 0; rc2 < rCols - 1; rc2++) {
           var ra = ri * rCols + rc2, rb = ra + 1, rd = ra + rCols, re = rd + 1;
-          rIdx.push(ra, rd, rb, rb, rd, re);
+          // Outward CCW winding: (rb - ra) x (rd - ra) = (+right - up) x (+tan) = (+right, +up) facing out over the chasm!
+          rIdx.push(ra, rb, rd, rb, re, rd);
         }
       }
     }
@@ -2868,8 +2877,9 @@
   }
   var roadSamples = [];
   for (var rsi = 0; rsi < 400; rsi++) {
-    var rsp = curve.getPointAt(rsi / 400);
-    roadSamples.push({ x: rsp.x, z: rsp.z, t: rsi / 400 });
+    var rst = rsi / 400;
+    var rsf = frameAt(rst);
+    roadSamples.push({ x: rsf.p.x, z: rsf.p.z, t: rst, rx: rsf.right.x, rz: rsf.right.z });
   }
   function nearestZone(x, z) {
     var best = Infinity, bestT = 0;
@@ -3756,28 +3766,29 @@
     for (var i = 0; i < count; i++) {
       var t = zoneIdx * 0.2 + rand() * 0.2;
       var side = (rand() < 0.5 ? -1 : 1) * rr(3.4, 14);
+      if (!biomeSideClear(t, side)) continue;
       var p = posAt(t, side, 0);
       if (Math.abs(p.x) > 630 || Math.abs(p.z) > 530) continue;
       if (inRiver(p.x, p.z, 0.3)) continue;
       if (nearestZone(p.x, p.z) !== zoneIdx) continue;
-      builder(p.x, p.z);
+      builder(p.x, p.z, p.y);
     }
   }
-  groundDetails(0, 100, function (x, z) {
-    blob(0.16, pick([0xf28bb4, 0xffffff, 0xf7d154, 0xe86a8a]), x, 0.18, z, world, { cast: false });
+  groundDetails(0, 100, function (x, z, y) {
+    blob(0.16, pick([0xf28bb4, 0xffffff, 0xf7d154, 0xe86a8a]), x, y + 0.18, z, world, { cast: false });
   });
-  groundDetails(0, 95, function (x, z) { cone(0.22, 0.55, 5, pick(springPal), x, 0.26, z, world, { cast: false }); });
-  groundDetails(1, 92, function (x, z) { cone(0.24, 0.6, 5, pick([0x2e8b57, 0x3a9d5c]), x, 0.28, z, world, { cast: false }); });
-  groundDetails(1, 75, function (x, z) {
-    blob(0.13, pick([0xe03a2e, 0xffffff, 0xf28c28]), x, 0.2, z, world, { cast: false });
+  groundDetails(0, 95, function (x, z, y) { cone(0.22, 0.55, 5, pick(springPal), x, y + 0.26, z, world, { cast: false }); });
+  groundDetails(1, 92, function (x, z, y) { cone(0.24, 0.6, 5, pick([0x2e8b57, 0x3a9d5c]), x, y + 0.28, z, world, { cast: false }); });
+  groundDetails(1, 75, function (x, z, y) {
+    blob(0.13, pick([0xe03a2e, 0xffffff, 0xf28c28]), x, y + 0.2, z, world, { cast: false });
   });
-  groundDetails(2, 130, function (x, z) {
-    flatDisc(rr(0.22, 0.42), pick(autumnPal), x, 0.09, z, world, { yaw: rr(0, 3), irregular: true });
+  groundDetails(2, 130, function (x, z, y) {
+    flatDisc(rr(0.22, 0.42), pick(autumnPal), x, y + 0.09, z, world, { yaw: rr(0, 3), irregular: true });
   });
-  groundDetails(3, 95, function (x, z) { cone(0.2, 0.5, 6, pick([0xd9b96a, 0xc9a94f]), x, 0.24, z, world, { cast: false }); });
-  groundDetails(3, 85, function (x, z) { blob(rr(0.14, 0.3), pick([0xb07a4a, 0xd8b878, 0x9c6a42]), x, 0.1, z, world, { sy: 0.5, cast: false }); });
-  groundDetails(4, 80, function (x, z) { flatDisc(rr(0.3, 0.7), 0xcfe2f0, x, 0.09, z, world, { yaw: rr(0, 3), sx: 1.3, sy: 0.75, irregular: true }); });
-  groundDetails(4, 58, function (x, z) { cone(0.18, 0.55, 6, 0xbfe0f2, x, 0.26, z, world, { cast: false }); });
+  groundDetails(3, 95, function (x, z, y) { cone(0.2, 0.5, 6, pick([0xd9b96a, 0xc9a94f]), x, y + 0.24, z, world, { cast: false }); });
+  groundDetails(3, 85, function (x, z, y) { blob(rr(0.14, 0.3), pick([0xb07a4a, 0xd8b878, 0x9c6a42]), x, y + 0.1, z, world, { sy: 0.5, cast: false }); });
+  groundDetails(4, 80, function (x, z, y) { flatDisc(rr(0.3, 0.7), 0xcfe2f0, x, y + 0.09, z, world, { yaw: rr(0, 3), sx: 1.3, sy: 0.75, irregular: true }); });
+  groundDetails(4, 58, function (x, z, y) { cone(0.18, 0.55, 6, 0xbfe0f2, x, y + 0.26, z, world, { cast: false }); });
 
   // ---------- birds ----------
   var birds = [];
@@ -3969,7 +3980,7 @@
   }
   // rolling hills (ellipsoids) + road hillside embankments so detail/trees/villagers sit on the slopes
   var hills = [];
-  function groundHeightAt(x, z) {
+  function hillOnlyHeightAt(x, z) {
     var h = 0;
     for (var i = 0; i < hills.length; i++) {
       var hl = hills[i], dx = x - hl.x, dz = z - hl.z;
@@ -3981,14 +3992,20 @@
       var y = -hl.h * 0.25 + hl.h * Math.sqrt(q);
       if (y > h) h = y;
     }
-    var bestD2 = 27 * 27, bestT = -1;
+    return h;
+  }
+  function groundHeightAt(x, z) {
+    var h = hillOnlyHeightAt(x, z);
+    var bestD2 = 36.5 * 36.5, bestIdx = -1;
     for (var ri = 0; ri < roadSamples.length; ri++) {
       var rdx = x - roadSamples[ri].x, rdz = z - roadSamples[ri].z;
       var d2 = rdx * rdx + rdz * rdz;
-      if (d2 < bestD2) { bestD2 = d2; bestT = roadSamples[ri].t; }
+      if (d2 < bestD2) { bestD2 = d2; bestIdx = ri; }
     }
-    if (bestT >= 0) {
-      var rh = roadSlopeAt(bestT, Math.sqrt(bestD2));
+    if (bestIdx >= 0) {
+      var rs = roadSamples[bestIdx];
+      var signedSide = (x - rs.x) * rs.rx + (z - rs.z) * rs.rz;
+      var rh = roadSlopeAt(rs.t, signedSide);
       if (rh > h) h = rh;
     }
     return h;
@@ -4722,7 +4739,7 @@
       var cand = localPoint(t, side, tries[ti][0] * curveLen, tries[ti][1]);
       var scan = scanRoad(cand.x, cand.z);
       if (scan.zone !== zone || scan.dist < 10) continue;
-      if (groundHeightAt(cand.x, cand.z) > 0.35) continue;
+      if (hillOnlyHeightAt(cand.x, cand.z) > 0.35) continue;
       if (!waterClear(cand.x, cand.z, 7) || !spotFree(cand.x, cand.z, 5.5)) continue;
       if (enemyDist(cand.x, cand.z) < 16.5) continue;
       var bossClear = true;
@@ -4761,7 +4778,7 @@
     function place(along, out, r, builder) {
       var pp = localPoint(at, aside, along, out);
       if (!spotFree(pp.x, pp.z, r) || !waterClear(pp.x, pp.z, r)) return null;
-      if (groundHeightAt(pp.x, pp.z) > 0.6) return null;
+      if (hillOnlyHeightAt(pp.x, pp.z) > 0.6) return null;
       builder(pp);
       return pp;
     }
@@ -4784,7 +4801,7 @@
     // farm field or barn behind the homes
     if (theme.field) {
       var fp = localPoint(at, aside, rr(-2, 2), 11.5);
-      if (spotFree(fp.x, fp.z, 6.4) && waterClear(fp.x, fp.z, 6) && groundHeightAt(fp.x, fp.z) < 0.5) {
+      if (spotFree(fp.x, fp.z, 6.4) && waterClear(fp.x, fp.z, 6) && hillOnlyHeightAt(fp.x, fp.z) < 0.5) {
         fieldProp(fp.x, fp.z, fp.yawAlong, zone);
         var hb = localPoint(at, aside, 8.5, 9.5);
         if (spotFree(hb.x, hb.z, 1.2)) hayBaleProp(hb.x, hb.z, rr(0, 3));
@@ -4811,7 +4828,7 @@
     });
     // animals in a little paddock beside the village
     var pad = localPoint(at, aside, -14.5, 6.5);
-    if (waterClear(pad.x, pad.z, 5) && groundHeightAt(pad.x, pad.z) < 0.8 && enemyDist(pad.x, pad.z) > 18) {
+    if (waterClear(pad.x, pad.z, 5) && hillOnlyHeightAt(pad.x, pad.z) < 0.8 && enemyDist(pad.x, pad.z) > 18) {
       var nA = theme.animal === 'deer' ? 3 : 4;
       for (var ai2 = 0; ai2 < nA; ai2++) {
         makeAnimal(theme.animal, pad.x + rr(-3.4, 3.4), pad.z + rr(-3, 3), zone);
@@ -6959,7 +6976,7 @@
   function buildDrone(def) {
     var p = posAt(def.t, def.side, 0);
     var g = new THREE.Group();
-    g.position.set(p.x, 6.4, p.z);
+    g.position.set(p.x, p.y + 6.4, p.z);
     addGlbMeshes('special_enemies', 'enemy_drone_body', g, { noMerge: true });
     glowSprite(0x7ae0a8, 2.5, 0.52, 0, 0, 0, g);
     var rotors = [];
